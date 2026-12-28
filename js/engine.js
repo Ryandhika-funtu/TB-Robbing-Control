@@ -3,7 +3,9 @@ const Engine = (() => {
   const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const HARI = 86400000;
   const s = v => v == null ? '' : String(v).trim();
-  const reg = v => { const g = s(v).toUpperCase().match(/PK\s*[-=]?\s*([A-Z]{3})\b/); return g ? 'PK-' + g[1] : ''; };
+  // registrasi PK selalu 3 huruf: apa pun yang menempel sesudahnya dipisah (PK-GIHOPS = PK-GIH OPS)
+  const pisahReg = v => v.replace(/PK(?:\s*[-=]\s*|(?=G)|\s+(?=G[A-Z]{2}(?:OPS|OPR)))([A-Z]{3})(?=[A-Z0-9])/gi, 'PK-$1 ');
+  const reg = v => { const g = pisahReg(s(v)).toUpperCase().match(/PK\s*[-=]?\s*([A-Z]{3})\b/); return g ? 'PK-' + g[1] : ''; };
   // uraian order sering menulis registrasi tanpa "PK-" (mis. "TAKEN FOR GPU"): lengkapi bila kodenya dikenal
   // Perbaikan salah ketik uraian order. Hanya dipakai untuk membaca; teks yang tampil tetap asli.
   // Hanya kata sebelum registrasi (paling jauh 3 kata) yang diperbaiki agar kata lain tidak ikut berubah.
@@ -24,7 +26,8 @@ const Engine = (() => {
     if (/^(ROBING|ROBED|ROBNG|ROBIG|ROBIN)$/.test(w)) return 'ROBBING';
     return k;
   };
-  const rapiUraian = v => String(v == null ? '' : v)
+  const rapiUraian = v => pisahReg(String(v == null ? '' : v))
+    .replace(/\b(G[A-Z]{2})(OPS|OPR)\b/gi, '$1 $2')
     .replace(/P\s*[-=.,_]?\s*K[\s\-=.,_]*(G[A-Z]{2})\b/gi, (x, r) => ' PK-' + r.toUpperCase())
     .replace(/\b(taken|takn|tken|for|suport|support|transfer)(?=(?:for|support|suport|suppor|to)\b)/gi, '$1 ')
     .replace(/\b[A-Z]{2,16}\b(?=(?:[\s.:,\-\/]+[A-Z\/]{1,16}){0,2}[\s.:,\-\/]*\b(?:PK-G[A-Z]{2}|GPU)\b)/gi, kataBaku)

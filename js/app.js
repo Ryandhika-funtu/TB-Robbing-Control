@@ -641,7 +641,7 @@ const NAMA_UMR = ['Belum ada UMR', 'Perlu konfirmasi', 'Ada UMR'];
 // ---------- Komparasi order JC/MDR dan material MRM per part (Per Pesawat dan Monitor UMR) ----------
 let petaOrder = null, petaSumber = null;
 function barisMrm(reg, no) {
-  if (petaSumber !== data.mdr) { petaSumber = data.mdr; petaOrder = new Map(); (data.mdr || []).forEach(m => { const k = String(m.Order || '').trim(); if (k) { if (!petaOrder.has(k)) petaOrder.set(k, []); petaOrder.get(k).push(m); } }); }
+  if (petaSumber !== data.mdr) { petaSumber = data.mdr; petaOrder = new Map(); (data.mdr || []).concat((data.orderSemua || []).filter(o => o[6]).map(o => ({ Order: o[1], _proyek: o[0], _baris: o[6] }))).forEach(m => { const k = String(m.Order || '').trim(); if (k) { if (!petaOrder.has(k)) petaOrder.set(k, []); petaOrder.get(k).push(m); } }); }
   const l = petaOrder.get(String(no).trim()) || [], sama = l.filter(m => String(m._proyek || '').toUpperCase().trim() === reg);
   return (sama.length ? sama : l).slice(-1)[0];
 }
