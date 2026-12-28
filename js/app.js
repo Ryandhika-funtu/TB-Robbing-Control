@@ -543,7 +543,9 @@ function cekMdr(list, orders, mulai) {
         return ok;
       });
       const bebas = cocok.filter(no => !milik.has(no)), sebutPenerima = bebas.filter(no => tujuanOrder(rinci.get(no).desc, reg, kenal).has(c.recip));
-      return { bebas, sebutPenerima, pakai: cocok.filter(no => (milik.get(no) || []).some(o => o.recip === c.recip && o.pn === c.pn)) };
+      // order milik baris lain hanya dicurigai dobel bila tanggalnya berdekatan (maksimal 7 hari)
+      const pakai = cocok.filter(no => (milik.get(no) || []).some(o => o.recip === c.recip && o.pn === c.pn && (!o.d || !c.d || Math.abs(o.d - c.d) <= 7 * 864e5)));
+      return { bebas, sebutPenerima, pakai };
     };
     const ref = saring(lewatRef), per = saring(lewatPn), calonRef = ref.sebutPenerima.length ? ref.sebutPenerima : ref.bebas;
     if (calonRef.length) return set('Perlu dicek', 'REF logbook sama dengan donor order ' + c.posisi + ': ' + sebut(new Set(calonRef)), calonRef);

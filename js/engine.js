@@ -196,6 +196,7 @@ const Engine = (() => {
     rms = unik(rms, x => s(x['Proposal Number'])); mdr = unik(mdr, x => s(x['Order']) + '|' + reg(x['_proyek'])); umr = unik(umr, x => s(x.id) || JSON.stringify(x));
     const R = rms.map(r => ({ r, d: tgl(r['Created On']) })).filter(o => o.d && s(o.r['Proposal Number'])).sort((a, b) => a.d - b.d);
     const rmsDonor = new Set();
+    const rmsUrung = [], rmsAktif = [];
     // order donor SAP: T (AML) atau C (CML) + 2 huruf registrasi + tanggal DDMM + nomor seq + akhiran, mis. TPM200228M1
     const logbook = new Map(), jejak = [];
     const sepakat = (list, a) => {
@@ -208,6 +209,7 @@ const Engine = (() => {
       rmsDonor.add(don);
       if (don && a) jejak.push({ don, a, d, st: s(r['Station Recipient']) });
       const batal = /CANCEL|REJECT/.test(st);
+      (batal ? rmsUrung : rmsAktif).push({ no, don, a, d, pns: [pn(r['Recipient P/N']), pn(r['Donor P/N'])].filter(Boolean) });
       if (batal) continue;
       let c = dekat([a + '|' + p, a + '|' + pn(r['Donor P/N'])], d, 30, c => !c.rms && (!c.donor || !don || c.donor === don));
       if (!c) c = baru({ d, recip: a, pn: p, donor: don, part: s(r['Donor P/N Descr.']), sn: s(r['Donor S/N']) });
@@ -418,7 +420,14 @@ const Engine = (() => {
       if (c.stDKeliru) c.gap.push('Stasiun donor RMS keliru');
       if (c.stRKeliru) c.gap.push('Stasiun penerima RMS keliru');
       if (c.perluRms) c.gap.push('RMS perlu konfirmasi');
-      if (!c.rms && rmsDonor.has(c.donor)) c.gap.push('RMS belum ditemukan');
+      // baris WA tanpa RMS aktif: bila proposalnya dibatalkan dan tidak ada pengganti, sebut nomornya
+      const sepadan = x => x.don === c.donor && x.a === c.recip && x.pns.includes(c.pn) && !!c.d && Math.abs(x.d - c.d) <= 7 * HARI;
+      const urung = !c.rms && c.src.includes('WA') && !rmsAktif.some(sepadan) ? rmsUrung.filter(sepadan) : [];
+      if (urung.length) {
+        c.rmsBatal = urung.map(x => x.no).join(', ');
+        c.gap.push('RMS dibatalkan (No. ' + c.rmsBatal + ')');
+        urung.forEach(x => c.log.push({ t: x.d, sumber: 'RMS', teks: 'RMS ' + x.no + ' dibatalkan. Pastikan ke tim apakah part jadi diambil' }));
+      } else if (!c.rms && rmsDonor.has(c.donor)) c.gap.push('RMS belum ditemukan');
       if (c.rms && c.ordD === '') c.gap.push('Donor Order kosong');
       if (c.rms && c.ordR === '') c.gap.push('Recipient Order kosong');
       if (c.src.length === 1 && c.src[0] === 'WA') c.gap.push('Baru dari WA saja');
