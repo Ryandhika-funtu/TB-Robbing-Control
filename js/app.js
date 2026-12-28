@@ -564,20 +564,20 @@ const statusUmr = c => c.umr ? c.umrStatus || 'Tanpa status portal' : 'Belum ada
 let pwKunci = statusUmr;
 function pesawat() {
   const p = $('pw').value, l = kasus.filter(c => c.donor === p), g = i => l.filter(c => kelompok(c) === i);
-  if (p !== pwAc) { pwAc = p; pwUmr = ''; bersih('pw-tab'); }
-  const ke = i => () => { pwArah = i; pwUmr = ''; pesawat(); $('pw-saklar').scrollIntoView({ behavior: 'smooth' }); };
+  if (p !== pwAc) { pwAc = p; pwUmr = ''; pwArah = 0; bersih('pw-tab'); }
+  const ke = i => () => { pwArah = i + 1; pwUmr = ''; pesawat(); $('pw-saklar').scrollIntoView({ behavior: 'smooth' }); };
   kartu('pw-kpi', [['Item diambil', l.length, '#0b2a45', p, () => buka({ 'f-donor': p })], [BB, g(0).length, WARNA[0], '', ke(0)], [BL, g(1).length, WARNA[1], '', ke(1)],
     ['Perlu tindak lanjut', l.filter(perlu).length, '#d97706', '', () => { $('t-donor').value = p; tindak(); lihat('tindak'); }], ['Tanpa UMR', l.filter(c => c.gap.includes('UMR')).length, '#b91c1c', '', () => buka({ 'f-donor': p, 'f-gap': 'UMR' })]]);
   grafik('pw-ke', hitungPer(l, c => c.recip).slice(0, 15), k => buka({ 'f-donor': p, 'f-recip': k }));
   // klik status UMR, MDR, atau periode menyaring tabel di bawahnya
   $('pw-proyek').innerHTML = proyekAktif(p).map(x => '<div class="box"><h3>' + esc(x.jenis) + '</h3><div class="sub">' + esc([x.hangar, 'Revisi ' + x.rev].filter(Boolean).join(' · ')) + '</div>' + jadwal(x) + progres('Jobcard', x.jcC, x.jcT) + progres('MDR', x.mdrC, x.mdrT, 'h') + '</div>').join('') +
     '<div class="box"><h3>Kesesuaian dengan proyek berjalan</h3><div class="sub">Tanggal kasus dibandingkan dengan Last Flight Date dan RTS. Klik untuk menyaring.</div><div id="pw-periode"></div></div>';
-  const saringTab = kunci => k => { pwKunci = kunci; pwUmr = k; const n = [0, 1, 2].map(i => g(i).filter(c => kunci(c) === k).length); if (!n[pwArah]) pwArah = n.findIndex(x => x); pesawat(); $('pw-saklar').scrollIntoView({ behavior: 'smooth' }); };
+  const saringTab = kunci => k => { pwKunci = kunci; pwUmr = k; if (pwArah && !g(pwArah - 1).some(c => kunci(c) === k)) pwArah = 0; pesawat(); $('pw-saklar').scrollIntoView({ behavior: 'smooth' }); };
   grafik('pw-umr', hitungPer(l, statusUmr), saringTab(statusUmr));
   grafik('pw-mdr', hitungPer(l, statusMdr), saringTab(statusMdr));
   grafik('pw-periode', hitungPer(l, periode), saringTab(periode));
-  const isiTab = i => g(i).filter(c => !pwUmr || pwKunci(c) === pwUmr);
-  $('pw-saklar').innerHTML = [BB, BL, 'Arah lain / belum diketahui'].map((n, i) => '<button type="button" role="tab" aria-selected="' + (i === pwArah) + '" class="' + (i === pwArah ? 'on' : '') + '">' + n + ' (' + isiTab(i).length + ')</button>').join('');
+  const isiTab = i => (i ? g(i - 1) : l).filter(c => !pwUmr || pwKunci(c) === pwUmr);
+  $('pw-saklar').innerHTML = ['Semua data', BB, BL, 'Arah lain / belum diketahui'].map((n, i) => '<button type="button" role="tab" aria-selected="' + (i === pwArah) + '" class="' + (i === pwArah ? 'on' : '') + '">' + n + ' (' + isiTab(i).length + ')</button>').join('');
   [...$('pw-saklar').children].forEach((b, i) => b.onclick = () => { pwArah = i; pesawat(); });
   const baris = isiTab(pwArah);
   $('pw-saring').innerHTML = (pwUmr ? 'Disaring menurut ' + (pwKunci === statusMdr ? 'Status order MDR' : pwKunci === periode ? 'Periode proyek' : 'Status UMR') + ': <b>' + esc(pwUmr) + '</b> <button type="button" id="pw-lepas">Hapus saringan</button> ' : '');
@@ -585,16 +585,21 @@ function pesawat() {
   grid('pw-tab', baris, P_KOLOM(), { sesudah: h => legendaPart('pw-legenda', h) });
 }
 /** Dialog pilihan arah sebelum mengunduh. Hasil: daftar kelompok terpilih, atau null bila batal */
-function pilihArah(list, bentuk) {
+function pilihArah(list, bentuk, awal) {
   return new Promise(selesai => {
     const el = $('modal'), n = [0, 1, 2].map(i => list.filter(c => kelompok(c) === i).length);
-    el.innerHTML = '<form novalidate><h3>Unduh ' + bentuk + '</h3><p>Setiap arah tersusun terpisah dalam satu berkas.</p><label class="cek"><input type="checkbox" id="c-semua" checked> <b>Semua data (' + list.length + ')</b></label>' +
-      ARAH_JUDUL.map((a, i) => '<label class="cek"><input type="checkbox" class="c-arah" value="' + i + '" checked> ' + a + ' (' + n[i] + ')</label>').join('') +
+    // awal diisi (Per Pesawat): "Semua data" adalah satu tabel gabungan, pilihan awalnya sama dengan tab yang tampil
+    const gabung = awal !== undefined, kotak = (i, teks) => '<label class="cek"><input type="checkbox" class="c-arah" value="' + i + '"' + (!gabung || i === awal ? ' checked' : '') + '> ' + teks + '</label>';
+    el.innerHTML = '<form novalidate><h3>Unduh ' + bentuk + '</h3><p>' + (gabung ? 'Setiap pilihan menjadi tabel tersendiri dalam satu berkas.' : 'Setiap arah tersusun terpisah dalam satu berkas.') + '</p>' +
+      (gabung ? kotak(-1, '<b>Semua data, satu tabel (' + list.length + ')</b>') : '<label class="cek"><input type="checkbox" id="c-semua" checked> <b>Semua data (' + list.length + ')</b></label>') +
+      ARAH_JUDUL.map((a, i) => kotak(i, a + ' (' + n[i] + ')')).join('') +
       '<div id="m-galat"></div><div class="aksi"><button type="button" id="m-batal">Batal</button><button type="submit" class="utama">Unduh</button></div></form>';
     el.hidden = false;
     const cek = [...el.querySelectorAll('.c-arah')], tutup = v => { el.hidden = true; el.innerHTML = ''; selesai(v); };
-    $('c-semua').onchange = () => cek.forEach(c => c.checked = $('c-semua').checked);
-    cek.forEach(c => c.onchange = () => $('c-semua').checked = cek.every(x => x.checked));
+    if (!gabung) {
+      $('c-semua').onchange = () => cek.forEach(c => c.checked = $('c-semua').checked);
+      cek.forEach(c => c.onchange = () => $('c-semua').checked = cek.every(x => x.checked));
+    }
     $('m-batal').onclick = () => tutup(null);
     el.querySelector('form').onsubmit = e => { e.preventDefault(); const v = cek.filter(c => c.checked).map(c => Number(c.value)); if (!v.length) return $('m-galat').textContent = 'Pilih minimal satu arah.'; tutup(v); };
   });
@@ -903,14 +908,14 @@ const rekap = (judul, kunci, list, f, maks) => ({ judul, kepala: [kunci, BB, BL,
 const urut = b => (b.isi.sort((x, y) => x[0].localeCompare(y[0])), b);
 /** Susun isi laporan: daftar bagian, dipakai bersama oleh Excel dan PDF */
 function susun(jenis, list, donor, arah = [0, 1, 2]) {
-  list = list.filter(c => arah.includes(kelompok(c)));
+  list = list.filter(c => arah.includes(-1) || arah.includes(kelompok(c)));
   const kpi = { judul: 'Ringkasan', kepala: ['Ukuran', 'Jumlah'], lebar: [34, 12], isi: [['Total kasus', list.length], [BB, list.filter(c => c.arah === BB).length], [BL, list.filter(c => c.arah === BL).length], ['Perlu tindak lanjut', list.filter(perlu).length], ['Tanpa UMR', list.filter(c => c.gap.includes('UMR')).length]] };
   if (jenis === 'ringkasan') return [kpi, urut(rekap('Per bulan', 'Bulan', list, c => c.tanggal.slice(0, 7), 99)), rekap('Per donor', 'Donor', list, c => c.donor, 30), rekap('Per penerima', 'Penerima', list, c => c.recip, 30), rekap('Part terbanyak', 'P/N', list, c => c.pn, 30)];
   if (jenis === 'tindak') return [kpi, ...perArah(list.filter(perlu).sort((a, b) => (umur(b) ?? -1) - (umur(a) ?? -1)), arah, [['Umur (hari)', c => umur(c) ?? '', 8], ...RINCI, ['PIC', c => c.pic, 8]])];
   if (jenis === 'pesawat') {
     const ds = donor ? [donor] : proyek;
     return ds.flatMap(d => { const l = list.filter(c => c.donor === d); return [{ judul: d + ' proyek berjalan', baru: true, kepala: ['Maintenance Type', 'Revisi', 'Last Flight', 'Start Date', 'Plan RTS', 'Revised RTS'], lebar: [50, 14, 18, 18, 18, 18], isi: proyekAktif(d).map(x => [x.jenis, x.rev, lfTeks(d), x.mulai, x.planRts, x.revRts].map(v => String(v || '-'))) },
-      { judul: d + ' kesesuaian periode', kepala: ['Periode', BB, BL, 'Lainnya', 'Total'], lebar: [40, 16, 16, 14, 12], isi: hitungPer(l, periode).map(([k, v]) => [k, ...v, jml(v)]) }, { ...rekap(d + ' penerima', 'Penerima', l, c => c.recip, 99) }, ...arah.map(i => ({ ...tabelBanding(d + ' ' + ARAH_JUDUL[i].replace(' atau belum diketahui', ''), l.filter(c => kelompok(c) === i), RINCI), baru: true }))]; });
+      { judul: d + ' kesesuaian periode', kepala: ['Periode', BB, BL, 'Lainnya', 'Total'], lebar: [40, 16, 16, 14, 12], isi: hitungPer(l, periode).map(([k, v]) => [k, ...v, jml(v)]) }, { ...rekap(d + ' penerima', 'Penerima', l, c => c.recip, 99) }, ...arah.map(i => ({ ...tabelBanding(d + ' ' + (i < 0 ? 'Semua data' : ARAH_JUDUL[i].replace(' atau belum diketahui', '')), i < 0 ? l : l.filter(c => kelompok(c) === i), RINCI), baru: true }))]; });
   }
   return [kpi, ...perArah(list, arah, PENUH)];
 }
@@ -990,14 +995,14 @@ async function dariHalaman(bentuk) {
   }
   const list = kasus.filter(c => (!d || c.donor === d) && (!a || c.tanggal >= a) && (!b || c.tanggal && c.tanggal <= b));
   const ket = (d || 'Semua donor') + ' | ' + (a || cfg.mulai) + ' s.d. ' + (b || 'hari ini') + ' | dibuat ' + stempel();
-  const arah = await pilihArah(jenis === 'tindak' ? list.filter(perlu) : jenis === 'pesawat' ? list.filter(c => d ? c.donor === d : proyek.includes(c.donor)) : list, bentuk);
+  const arah = await pilihArah(jenis === 'tindak' ? list.filter(perlu) : jenis === 'pesawat' ? list.filter(c => d ? c.donor === d : proyek.includes(c.donor)) : list, bentuk, jenis === 'pesawat' ? -1 : undefined);
   if (arah) laporkan(bentuk, 'Robbing ' + $('l-jenis').selectedOptions[0].text, susun(jenis, list, d, arah), ket, 'l-info');
 }
 $('l-xlsx').onclick = () => dariHalaman('Excel'); $('l-pdf').onclick = () => dariHalaman('PDF');
 async function perPesawat(bentuk) {
   const p = $('pw').value, semua = kasus.filter(c => c.donor === p);
   const g = keadaan('pw-tab'), list = urutkan('pw-tab', semua.filter(c => (!pwUmr || pwKunci(c) === pwUmr) && lolos(c, g, P_KOLOM())), P_KOLOM().map(k => k[1]));
-  const arah = await pilihArah(list, bentuk);
+  const arah = await pilihArah(list, bentuk, pwArah - 1);
   if (arah) laporkan(bentuk, 'Robbing donor ' + p, susun('pesawat', list, p, arah), list.length + (list.length < semua.length ? ' dari ' + semua.length : '') + ' kasus | dibuat ' + stempel() + (pwUmr ? ' | Saringan: ' + pwUmr : '') + ketSaring('pw-tab', P_KOLOM()));
 }
 $('pw-xlsx').onclick = () => perPesawat('Excel'); $('pw-pdf').onclick = () => perPesawat('PDF');
