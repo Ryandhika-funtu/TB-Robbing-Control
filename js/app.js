@@ -687,7 +687,10 @@ const denganBanding = (kolom, banding) => { const l = kolom.filter(k => !DIGANTI
 // legend status di atas tabel: satu panel, satu baris per jenis warna
 const lgChip = (warna, teks, jumlah, kelas = '') => '<span class="lg-chip ' + kelas + '"><i style="background:' + warna + '"></i>' + teks + (jumlah == null ? '' : '<b>' + jumlah.toLocaleString('en-GB') + '</b>') + '</span>';
 const lgBaris = (judul, isi) => '<div class="lg-baris"><span class="lg-judul">' + judul + '</span><div>' + isi + '</div></div>';
-const lgStatus = (hitung, beda) => lgBaris('Material status', KATEGORI.map(x => lgChip('#' + x.fg, x.label, hitung(x))).join('') + (beda ? lgChip('#7c3aed', beda + ' PARTS WITH A DIFFERENT P/N', null, 'beda') : ''));
+// satu bar bertumpuk: lebar segmen sebanding jumlahnya
+const lgBar = isi => { const total = isi.reduce((a, s) => a + s[1], 0);
+  return '<div class="lg-bar">' + isi.filter(s => s[1]).map(([teks, n, warna]) => '<span style="flex-grow:' + n + ';--w:' + warna + '" title="' + teks + ': ' + n.toLocaleString('en-GB') + ' (' + Math.round(n / total * 100) + '%)">' + (n / total >= .03 ? n.toLocaleString('en-GB') : '') + '</span>').join('') + '</div>'; };
+const lgStatus = (hitung, beda) => lgBaris('Material Status MRM Base', lgBar(KATEGORI.map(x => [x.label, hitung(x), '#' + x.fg])) + KATEGORI.map(x => lgChip('#' + x.fg, x.label, hitung(x))).join('') + (beda ? lgChip('#7c3aed', beda + ' PARTS WITH A DIFFERENT P/N', null, 'beda') : ''));
 const lgCatatan = tambahan => '<div class="lg-catatan"><span class="lg-contoh">P/N</span>Colour block = P/N matches the robbed part' + (tambahan || '') + '</div>';
 const legendaPart = (el, list, ambil = itemKasus) => {
   $(el).innerHTML = lgStatus(x => list.reduce((a, c) => a + ambil(c).filter(b => kategori(b.st) === x).length, 0), list.filter(c => cekPn(c) === BEDA_PN).length) + lgCatatan(); };
@@ -1119,19 +1122,45 @@ function erKondisi(c) {
   return !k.length ? 5 : k.includes('kritis') ? 0 : k.includes('proses') ? 1 : k.includes('kirim') ? 2 : k.includes('avail') ? 3 : 4;
 }
 
+const ER_WARNA_UMR = ['#b4534b', '#d9822b', '#c9a227', '#4a7fc1', '#4f9a6a', '#94a3b8'];
+/** Dua bar bertumpuk (status material dan status UMR) untuk halaman dashboard PDF dan Excel */
+function erBarStatus(list) {
+  const cv = document.createElement('canvas'), x = cv.getContext('2d'); cv.width = 2400; cv.height = 300;
+  const F = (u, b) => (b || 400) + ' ' + u + 'px "Segoe UI", Arial, sans-serif';
+  const teks = (t, a, b, u, warna, tebal, rata) => { x.font = F(u, tebal); x.fillStyle = warna; x.textAlign = rata || 'left'; x.textBaseline = 'middle'; x.fillText(t, a, b); return x.measureText(t).width; };
+  x.fillStyle = '#fff'; x.fillRect(0, 0, 2400, 300);
+  const bar = (y, judul, satuan, isi) => {
+    const total = isi.reduce((a, s) => a + s[1], 0), ada = isi.filter(s => s[1]);
+    teks(judul, 24, y + 22, 27, '#1e293b', 700); teks(total.toLocaleString('en-GB') + ' ' + satuan, 24, y + 56, 22, '#64748b');
+    // segmen kecil diberi lebar minimal agar warnanya tetap terlihat
+    const L = 1976, minimal = 14, lebih = ada.filter(s => s[1] / total * L < minimal).length, sisa = ada.reduce((a, s) => a + (s[1] / total * L < minimal ? 0 : s[1]), 0);
+    let a = 400; x.save(); x.beginPath(); x.roundRect(400, y, L, 46, 8); x.clip(); x.fillStyle = '#f1f5f9'; x.fillRect(400, y, L, 46);
+    ada.forEach(([, n, w]) => { const lb = n / total * L < minimal ? minimal : n / sisa * (L - lebih * minimal);
+      x.globalAlpha = .72; x.fillStyle = w; x.fillRect(a, y, lb - 2, 46); x.globalAlpha = 1;
+      if (lb > 70) teks(n.toLocaleString('en-GB'), a + lb / 2 - 1, y + 24, 24, '#0f172a', 700, 'center'); a += lb; });
+    x.restore();
+    let k = 400; isi.forEach(([j, n, w]) => { kotakKecil(k, y + 64, w); k += 28; k += teks(j + '  ', k, y + 74, 20, '#475569'); k += teks(n.toLocaleString('en-GB') + (total ? ' (' + Math.round(n / total * 100) + '%)' : ''), k, y + 74, 20, '#1e293b', 700) + 28; });
+  };
+  const kotakKecil = (a, b, w) => { x.globalAlpha = .72; x.fillStyle = w; x.beginPath(); x.roundRect(a, b, 20, 20, 5); x.fill(); x.globalAlpha = 1; };
+  bar(20, 'Material Status MRM Base', 'material lines', KATEGORI.map(k => [k.label, list.reduce((a, c) => a + erBold(c).filter(b => kategori(b.st) === k).length, 0), '#' + k.fg]));
+  bar(160, 'UMR status', 'items', [...ER_UMR.map((u, i) => [u[0], list.filter(c => erWarnaUmr(c) === u).length, ER_WARNA_UMR[i]]), ['No UMR yet', list.filter(c => !c.umr).length, '#cbd5e1']]);
+  return cv.toDataURL('image/png');
+}
 /** Diagram ringkasan setinggi 1200. Lebar 2400 untuk PDF dan Excel; di layar mengikuti lebar halaman */
 function erDiagram(cv, list, lebar = 2400) {
   cv.width = lebar; cv.height = 1200;
-  const dx = lebar - 2400, kartu = (lebar - 48 - 4 * 14) / 5;
+  const dx = lebar - 2400, kartu = (lebar - 48 - 2 * 14) / 3;
   const x = cv.getContext('2d'), F = (u, b) => (b || 400) + ' ' + u + 'px "Segoe UI", Arial, sans-serif';
   const INK = '#1e293b', ABU = '#64748b', GARIS = '#e2e8f0', NAVY = '#33557a';
   const kotak = (a, b, w, h, r, isi, tepi) => { x.beginPath(); x.roundRect(a, b, w, h, r); x.fillStyle = isi; x.fill(); if (tepi) { x.strokeStyle = tepi; x.lineWidth = 2; x.stroke(); } };
   const teks = (t, a, b, u, warna, tebal, rata) => { x.font = F(u, tebal); x.fillStyle = warna; x.textAlign = rata || 'left'; x.textBaseline = 'middle'; x.fillText(t, a, b); };
   kotak(0, 0, lebar, 1200, 0, '#fff');
   // kartu angka: putih dengan garis warna tipis
-  [['Unfulfilled items', list.length, NAVY], ['Base → Line', list.filter(c => kelompok(c) === 1).length, '#c2703d'], ['Other / unknown direction', list.filter(c => kelompok(c) === 2).length, '#94a3b8'],
-    ['NIL STOCK', list.filter(c => erKondisi(c) === 0).length, '#b4534b'], ['No order yet', list.filter(c => erKondisi(c) === 6).length, '#4f7f78']].forEach(([j, n, w], i) => {
-    const a = 24 + i * (kartu + 14); kotak(a, 24, kartu, 132, 14, '#fff', GARIS); kotak(a + 18, 46, 7, 88, 4, w); teks(j, a + 46, 64, 27, ABU, 600); teks(n.toLocaleString('en-GB'), a + 46, 117, 54, INK, 700);
+  const ada = list.filter(c => c.umr), tanpaPo = ada.filter(c => !String(c.poUmr || '').trim()).length;
+  [['Unfulfilled items', list.length, NAVY, ''], ['No UMR', list.length - ada.length, '#94a3b8', 'of ' + list.length.toLocaleString('en-GB') + ' items'],
+    ['UMR without PO', tanpaPo, '#d9822b', 'of ' + ada.length.toLocaleString('en-GB') + ' items with UMR']].forEach(([j, n, w, ket], i) => {
+    const a = 24 + i * (kartu + 14), angka = n.toLocaleString('en-GB'); kotak(a, 24, kartu, 132, 14, '#fff', GARIS); kotak(a + 18, 46, 7, 88, 4, w); teks(j, a + 46, 64, 27, ABU, 600); teks(angka, a + 46, 117, 54, INK, 700);
+    x.font = F(54, 700); const geser = x.measureText(angka).width; if (ket) teks(ket, a + 64 + geser, 122, 24, ABU);
   });
   kotak(24, 180, 1620 + dx, 996, 14, '#fff', GARIS); teks('Item flow: Hangar → Aircraft Donor → Part condition', 52, 222, 30, INK, 600);
   if (!list.length) teks('No data.', 834 + dx / 2, 680, 30, ABU, 400, 'center');
@@ -1154,13 +1183,11 @@ function erDiagram(cv, list, lebar = 2400) {
     donor.forEach(d => simpul(B.get(d), 760 + dx / 2, '#475569', d, true));
     kondisi.forEach(k => simpul(C.get(k), 1260 + dx, ER_KONDISI[k][1], ER_KONDISI[k][0], true));
   }
-  const batang = (judul, a, b, h, baris) => { kotak(a, b, 708, h, 14, '#fff', GARIS); teks(judul, a + 28, b + 42, 30, INK, 600); const maks = Math.max(1, ...baris.map(r => r[1])), jarak = (h - 90) / baris.length;
-    baris.forEach(([k, n, w], i) => { const y = b + 76 + (i + .5) * jarak; teks(k, a + 28, y, 25, INK); kotak(a + 290, y - 11, 300, 22, 6, '#f1f5f9'); if (n) kotak(a + 290, y - 11, Math.max(10, n / maks * 300), 22, 6, w); teks(n.toLocaleString('en-GB'), a + 680, y, 26, INK, 600, 'right'); }); };
-  // panel UMR: dihitung per item, warna kelompok status sama dengan warna baris tabel
-  const ada = list.filter(c => c.umr), adaPo = ada.filter(c => String(c.poUmr || '').trim()).length, WU = ['#b4534b', '#d9822b', '#c9a227', '#4a7fc1', '#4f9a6a', '#94a3b8'];
-  batang('UMR status (' + ada.length.toLocaleString('en-GB') + ' items)', 1668 + dx, 180, 500, ER_UMR.map((u, i) => [u[0], ada.filter(c => erWarnaUmr(c) === u).length, WU[i]]));
-  batang('Total UMR', 1668 + dx, 696, 232, [['Has UMR', ada.length, '#33557a'], ['No UMR', list.length - ada.length, '#94a3b8']]);
-  batang('PO on UMR', 1668 + dx, 944, 232, [['UMR with PO', adaPo, '#4f9a6a'], ['UMR without PO', ada.length - adaPo, '#d9822b']]);
+  // status UMR ditampilkan apa adanya dari portal; warna batang mengikuti warna baris tabel
+  const status = hitungPer(ada, c => String(c.umrStatus || '').trim() || 'No status').map(([k, v]) => [k, jml(v), ER_WARNA_UMR[ER_UMR.findIndex(u => u[2].test(k === 'No status' ? '' : k))]]);
+  kotak(1668 + dx, 180, 708, 996, 14, '#fff', GARIS); teks('UMR status (' + ada.length.toLocaleString('en-GB') + ' items)', 1696 + dx, 222, 30, INK, 600);
+  const maks = Math.max(1, ...status.map(r => r[1])), jarak = Math.min(60, 900 / Math.max(1, status.length));
+  status.forEach(([k, n, w], i) => { const a = 1668 + dx, y = 256 + (i + .5) * jarak; teks(k, a + 28, y, Math.min(23, jarak * .8), INK); kotak(a + 370, y - 9, 230, 18, 6, '#f1f5f9'); kotak(a + 370, y - 9, Math.max(10, n / maks * 230), 18, 6, w); teks(n.toLocaleString('en-GB'), a + 680, y, 24, INK, 600, 'right'); });
 }
 
 let erArah = 0, erDasar = null;
@@ -1175,7 +1202,8 @@ function eksekutif() {
   $('er-saklar').innerHTML = [['All data', 0], [BL, 1], ['Other / unknown direction', 2]].map(([n, i]) => '<button type="button" role="tab" data-i="' + i + '" aria-selected="' + (i === erArah) + '" class="' + (i === erArah ? 'on' : '') + '">' + n + ' (' + isiTab(i).length + ')</button>').join('');
   [...$('er-saklar').children].forEach(b => b.onclick = () => { erArah = +b.dataset.i; keadaan('er-tab').hal = 0; eksekutif(); });
   grid('er-tab', isiTab(erArah), erKolom(), { sesudah: h => { erDasar = h; erGambarLayar(); legendaPart('er-legenda', h, erBold);
-    $('er-legenda').querySelector('.lg-catatan').outerHTML = lgBaris('UMR status <small>row colour</small>', ER_UMR.map(x => lgChip('#' + x[1], x[0], null, 'muda')).join('') + lgChip('#fff', 'No UMR yet', null, 'muda')) + lgCatatan(' <em>·</em> Plain text = similar P/N, please check');
+    $('er-legenda').querySelector('.lg-catatan').outerHTML = lgBaris('UMR status <small>row colour, lighter</small>', (() => { const isi = [...ER_UMR.map((u, i) => [u[0], h.filter(c => erWarnaUmr(c) === u).length, ER_WARNA_UMR[i]]), ['No UMR yet', h.filter(c => !c.umr).length, '#cbd5e1']];
+      return lgBar(isi) + isi.map(([teks, n, warna]) => lgChip(warna, teks, n)).join(''); })()) + lgCatatan(' <em>·</em> Plain text = similar P/N, please check');
     erCentang(h); } });
 }
 // kolom centang untuk memilih baris yang akan diunduh
@@ -1258,8 +1286,8 @@ async function erExcel(judul, ket, list, gambar, nama) {
   });
   const d = wb.addWorksheet('Diagram', { pageSetup: { ...halaman, fitToHeight: 1 }, views: [{ showGridLines: false }] });
   kepala(d, 'Diagram'); d.columns = Array.from({ length: 8 }, () => ({ width: 24 })); d.addImage(wb.addImage({ base64: gambar, extension: 'png' }), { tl: { col: 0, row: 3 }, ext: { width: 1400, height: 700 } });
-  const lg = erLegenda(list);
-  legendaXlsx(d, 40, 'Material status (MRM):', lg.status); legendaXlsx(d, 41, 'Row colour (UMR status):', lg.umr); d.getCell('A42').value = lg.catatan;
+  d.addImage(wb.addImage({ base64: erBarStatus(list), extension: 'png' }), { tl: { col: 0, row: 39 }, ext: { width: 1400, height: 175 } });
+  d.getCell('A50').value = erLegenda(list).catatan;
   erPerDonor(list).forEach(g => {
     const b = erTabel(g.list), sub = 'Aircraft Donor ' + g.donor + ' (' + g.hangar + ') - ' + g.list.length + ' items';
     b.isi = b.isi.map(r => r.map(v => bulanTeks(tgl(v))));
@@ -1288,10 +1316,10 @@ const ER_PDF = [['Date', 17], ['Direction', 17], ['Hangar', 17], ['Donor', 15], 
 function erPdf(judul, ket, list, gambar, nama) {
   const ix0 = erTabel([]).kepala, ix = ER_PDF.map(k => ix0.indexOf(k[0])), total = ER_PDF.reduce((a, k) => a + k[1], 0);
   const doc = new jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3' }), bagian = [];
-  doc.addImage(gambar, 'PNG', 10, 50, 400, 200, undefined, 'FAST');
-  const lg = erLegenda(list);
-  erLegendaPdf(doc, 260, 'Material status (MRM)', lg.status); erLegendaPdf(doc, 268, 'Row colour (UMR)', lg.umr);
-  doc.setFontSize(7); doc.setTextColor(71, 85, 105); doc.text(lg.catatan, 10, 276);
+  doc.addImage(gambar, 'PNG', 10, 24, 400, 200, undefined, 'FAST');
+  const lg = erLegenda(list), beda = list.filter(c => cekPn(c) === BEDA_PN).length;
+  doc.addImage(erBarStatus(list), 'PNG', 10, 232, 400, 50, undefined, 'FAST');
+  doc.setFontSize(7); doc.setTextColor(71, 85, 105); doc.text(lg.catatan + (beda ? ' ' + beda + ' parts have a different P/N.' : ''), 14, 287);
   erPerDonor(list).forEach(g => {
     const b = erTabel(g.list); doc.addPage();
     bagian.push([doc.getNumberOfPages(), 'Aircraft Donor: ' + g.donor + ' (' + g.hangar + ') - ' + g.list.length + ' items']);

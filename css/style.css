@@ -164,6 +164,8 @@ tbody td.berpita .pita.kritis.cocok{background:rgba(200,30,30,.18);color:#c81e1e
 #er-legenda:empty,#m-legenda:empty,#pw-legenda:empty{display:none}
 .lg-baris{display:grid;grid-template-columns:150px 1fr;align-items:center;gap:12px;padding:8px 14px;border-bottom:1px solid var(--line)}
 .lg-baris>div{display:flex;flex-wrap:wrap;gap:6px}
+.lg-bar{display:flex;gap:2px;flex-basis:100%;height:24px;border-radius:7px;overflow:hidden;margin:2px 0}
+.lg-bar span{flex-basis:0;min-width:7px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--w);background:color-mix(in srgb,var(--w) 72%,transparent);color:#0f172a;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}
 .lg-judul{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .lg-judul small{display:block;font-weight:500;letter-spacing:0;text-transform:none}
 .lg-chip{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 10px;border:1px solid var(--line);border-radius:7px;font-size:11px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;white-space:nowrap}
