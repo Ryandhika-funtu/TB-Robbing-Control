@@ -283,11 +283,11 @@ function cocokItem(b) {
 }
 // warna status material MRM; diuji berurutan, yang pertama cocok dipakai
 const KATEGORI = [
-  { k: 'kritis', label: 'On hold (critical)', fg: 'C81E1E', re: /payment|purchase order|customer (approval|supply)|no source|stock nil|finding|no action|robbing de/i },
-  { k: 'proses', label: 'In process (repair/shipping)', fg: 'B45309', re: /repair|send to shop|shipment|vendor|customs/i },
-  { k: 'gmf', label: 'At GMF, not yet at production', fg: '1D4ED8', re: /central store|distribution|receiving|conspool|provision/i },
-  { k: 'sampai', label: 'Arrived / completed', fg: '15803D', re: /work done|delivered|dlvr|hangar local store|preloaded/i },
-  { k: 'lain', label: 'Unclear', fg: '64748B', re: /[\s\S]*/ }];
+  { k: 'kritis', label: 'NIL STOCK', fg: 'C81E1E', re: /payment|purchase order|customer (approval|supply)|no source|stock nil|finding|no action|robbing de/i },
+  { k: 'proses', label: 'REPAIR', fg: 'B45309', re: /^(?!.*(shipment|customs)).*(repair|send to shop|vendor)/i },
+  { k: 'kirim', label: 'SHIPMENT', fg: '1D4ED8', re: /shipment|customs/i },
+  { k: 'avail', label: 'AVAIL', fg: '15803D', re: /avail|central store|distribution|receiving|conspool|provision|work done|delivered|dlvr|hangar local store|preloaded/i },
+  { k: 'lain', label: 'UNCLEAR', fg: '64748B', re: /[\s\S]*/ }];
 const kategori = st => KATEGORI.find(x => x.re.test(st));
 // ekspor: satu baris per part supaya tiap part punya warna sendiri
 function barisKomparasi(list) {
@@ -683,7 +683,7 @@ const DIGANTI = ['Order MDR / JC', 'Material (MRM)', 'No. PO (MRM)', 'Order text
 // sisipkan kolom komparasi tepat setelah kolom part
 const denganBanding = (kolom, banding) => { const l = kolom.filter(k => !DIGANTI.includes(k[0])), i = l.findIndex(k => k[0] === 'Part' || k[0] === 'Part name'); return [...l.slice(0, i + 1), ...banding, ...l.slice(i + 1)]; };
 const legendaPart = (el, list, ambil = itemKasus) => { const n = list.filter(c => cekPn(c) === BEDA_PN).length;
-  $(el).innerHTML = 'Part status: ' + KATEGORI.map(x => '<span class="tag ' + x.k + '">' + x.label + ': ' + list.reduce((a, c) => a + ambil(c).filter(b => kategori(b.st) === x).length, 0) + '</span>').join(' ') + (n ? ' · <span class="tag beda">' + n + ' parts with a different P/N</span>' : '') + ' · Colour block with bold white text = P/N matches the robbed part'; };
+  $(el).innerHTML = 'Part status: ' + KATEGORI.map(x => '<span class="tag ' + x.k + '">' + x.label + ': ' + list.reduce((a, c) => a + ambil(c).filter(b => kategori(b.st) === x).length, 0) + '</span>').join(' ') + (n ? ' · <span class="tag beda">' + n + ' PARTS WITH A DIFFERENT P/N</span>' : '') + ' · Colour block with bold white text = P/N matches the robbed part'; };
 const BANDING_EKSPOR = [['Order JC / MDR', teksOrder, 20], ['Order description', orderDesk, 40], ['Order status', orderStat, 14], ['P/N material (MRM)', null, 20, 'pn'], ['Material status (MRM)', null, 28, 'st'], ['No. PO (MRM)', null, 16, 'po'], ['P/N check', cekPn, 13]];
 const gayaPart = m => m.cocok ? { fg: 'FFFFFF', bg: m.warna.fg, tebal: true } : { fg: m.warna.fg };
 // ekspor: satu baris per part material supaya tiap part punya warna status sendiri
@@ -1098,11 +1098,11 @@ function erRingkas(list) {
   return { isi, total: ['', 'TOTAL', baris.filter(b => b.k).length + ' P/N', ...[3, 4, 5, 6].map(i => isi.reduce((a, r) => a + r[i], 0)), '', ''] };
 }
 // kondisi satu kasus = kondisi terburuk dari material robbing yang belum terpenuhi
-const ER_KONDISI = [['On hold (critical)', '#b4534b'], ['In process', '#c29447'], ['At GMF, not yet at production', '#4f74a8'], ['Status unclear', '#8793a3'], ['Material not recorded', '#8a7ca8'], ['No order yet', '#4f7f78']];
+const ER_KONDISI = [['NIL STOCK', '#b4534b'], ['REPAIR', '#c29447'], ['SHIPMENT', '#4f74a8'], ['AVAIL', '#5a9367'], ['UNCLEAR', '#8793a3'], ['MATERIAL NOT RECORDED', '#8a7ca8'], ['NO ORDER YET', '#4f7f78']];
 function erKondisi(c) {
-  if (!(c.orders || []).length) return 5;
+  if (!(c.orders || []).length) return 6;
   const k = erBold(c).filter(b => !erTuntas(b.st)).map(b => kategori(b.st).k);
-  return !k.length ? 4 : k.includes('kritis') ? 0 : k.includes('proses') ? 1 : k.includes('gmf') ? 2 : 3;
+  return !k.length ? 5 : k.includes('kritis') ? 0 : k.includes('proses') ? 1 : k.includes('kirim') ? 2 : k.includes('avail') ? 3 : 4;
 }
 
 /** Diagram ringkasan setinggi 1200. Lebar 2400 untuk PDF dan Excel; di layar mengikuti lebar halaman */
@@ -1116,7 +1116,7 @@ function erDiagram(cv, list, lebar = 2400) {
   kotak(0, 0, lebar, 1200, 0, '#fff');
   // kartu angka: putih dengan garis warna tipis
   [['Unfulfilled items', list.length, NAVY], ['Base → Line', list.filter(c => kelompok(c) === 1).length, '#c2703d'], ['Other / unknown direction', list.filter(c => kelompok(c) === 2).length, '#94a3b8'],
-    ['On hold (critical)', list.filter(c => erKondisi(c) === 0).length, '#b4534b'], ['No order yet', list.filter(c => erKondisi(c) === 5).length, '#4f7f78']].forEach(([j, n, w], i) => {
+    ['NIL STOCK', list.filter(c => erKondisi(c) === 0).length, '#b4534b'], ['No order yet', list.filter(c => erKondisi(c) === 6).length, '#4f7f78']].forEach(([j, n, w], i) => {
     const a = 24 + i * (kartu + 14); kotak(a, 24, kartu, 132, 14, '#fff', GARIS); kotak(a + 18, 46, 7, 88, 4, w); teks(j, a + 46, 64, 27, ABU, 600); teks(n.toLocaleString('en-GB'), a + 46, 117, 54, INK, 700);
   });
   kotak(24, 180, 1620 + dx, 996, 14, '#fff', GARIS); teks('Item flow: Hangar → Aircraft Donor → Part condition', 52, 222, 30, INK, 600);
@@ -1205,7 +1205,7 @@ function erLegenda(list) {
   const beda = list.filter(c => cekPn(c) === BEDA_PN).length;
   return {
     status: [...KATEGORI.map(x => ({ teks: x.label + ': ' + list.reduce((a, c) => a + erBold(c).filter(b => kategori(b.st) === x).length, 0), bg: x.fg, fg: 'FFFFFF' })),
-      ...(beda ? [{ teks: beda + ' parts with a different P/N', bg: 'F3E8FF', fg: '7E22CE' }] : [])],
+      ...(beda ? [{ teks: beda + ' PARTS WITH A DIFFERENT P/N', bg: 'F3E8FF', fg: '7E22CE' }] : [])],
     umr: [...ER_UMR.map(x => ({ teks: x[0], bg: x[1], fg: '1E293B' })), { teks: 'White = no UMR yet', bg: 'FFFFFF', fg: '1E293B' }],
     catatan: 'Colour block with bold white text = P/N matches the robbed part; no block = similar P/N, please check.'
   };

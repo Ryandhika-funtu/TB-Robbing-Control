@@ -57,10 +57,10 @@ th{background:#f7f9fc;position:sticky;top:0;white-space:nowrap;font-size:11.5px;
 tbody tr{cursor:pointer}tbody tr:nth-child(even){background:#fbfcfe}tbody tr:hover{background:var(--navy-s)}
 .tag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:600;white-space:nowrap;background:#eef2f7;color:#3d4f68}
 .tag.bb{background:#dbeafe;color:#1e40af}.tag.bl{background:#ffedd5;color:#9a3412}.tag.gap{background:#fef3c7;color:#8a3d0c;margin:0 3px 2px 0}.tag.ok{background:var(--green-s);color:var(--hijau)}.tag.no{background:#fdecea;color:var(--merah)}
-tbody td.beda{color:#7c3aed;font-weight:700}.tag.beda,.tag.kritis,.tag.proses,.tag.gmf,.tag.sampai,.tag.lain{background:none;padding:0 6px 0 0}.tag.beda{color:#7c3aed}
+tbody td.beda{color:#7c3aed;font-weight:700}.tag.beda,.tag.kritis,.tag.proses,.tag.kirim,.tag.avail,.tag.lain{background:none;padding:0 6px 0 0}.tag.beda{color:#7c3aed}
 .valid{background:#fff;border:1px solid #dbe3ee;border-radius:10px;padding:8px 14px;margin-bottom:12px;font-size:12.5px}.valid summary{cursor:pointer}.valid .gulir{margin-top:8px;box-shadow:none}.valid table{margin-bottom:8px}.valid tbody tr{cursor:default}.usang,tbody td.usang{color:#c81e1e;font-weight:600}
 tbody td.uraian{min-width:260px;white-space:normal}tbody td.berpita{white-space:nowrap}.pita{min-height:1.5em;font-weight:500}.pita.tebal{font-weight:800}
-.kritis{color:#c81e1e}.proses{color:#b45309}.gmf{color:#1d4ed8}.sampai{color:#15803d}.lain{color:#64748b}
+.kritis{color:#c81e1e}.proses{color:#b45309}.kirim{color:#1d4ed8}.avail{color:#15803d}.lain{color:#64748b}
 #tabir{position:fixed;inset:0;z-index:8;background:rgba(9,28,54,.35)}
 #laci{position:fixed;inset:0 0 0 auto;width:min(580px,100%);background:#fff;box-shadow:-8px 0 36px rgba(15,23,42,.2);padding:22px;overflow:auto;z-index:9}
 #laci h2{display:block;margin:0 0 2px;font-size:19px}
@@ -158,5 +158,5 @@ button.saring-kol svg{width:13px;height:13px}button.saring-kol.aktif{background:
 .halaman{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:10px 0 16px}.halaman label{font-size:12.5px;color:var(--muted)}.halaman select{padding:5px 8px;margin-left:4px}
 .halaman .nav-hal{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}.halaman .nav-hal button{padding:4px 11px}.halaman .sub{margin:0}.halaman button:disabled{cursor:default}
 .tutorial li{margin-bottom:10px}.tutorial img{display:block;max-width:100%;height:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px}
-tbody td.berpita .pita.kritis.cocok{background:#C81E1E}tbody td.berpita .pita.proses.cocok{background:#B45309}tbody td.berpita .pita.gmf.cocok{background:#1D4ED8}tbody td.berpita .pita.sampai.cocok{background:#15803D}tbody td.berpita .pita.lain.cocok{background:#475569}tbody td.berpita .pita.cocok{color:#fff;font-weight:800;border-radius:4px;padding:0 6px;margin:1px 0}
+tbody td.berpita .pita.kritis.cocok{background:#C81E1E}tbody td.berpita .pita.proses.cocok{background:#B45309}tbody td.berpita .pita.kirim.cocok{background:#1D4ED8}tbody td.berpita .pita.avail.cocok{background:#15803D}tbody td.berpita .pita.lain.cocok{background:#475569}tbody td.berpita .pita.cocok{color:#fff;font-weight:800;border-radius:4px;padding:0 6px;margin:1px 0}
 .er-gambar{padding:8px}.er-gambar canvas{display:block;width:100%;height:auto;border-radius:8px}th.er-cek,td.er-cek{width:34px;text-align:center}.er-cek input{width:16px;height:16px;accent-color:var(--navy)}
