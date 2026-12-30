@@ -1199,6 +1199,27 @@ function erNamaBerkas(list) {
   const w = new Date().toLocaleString('sv').slice(0, 16);
   return ['Executive Report', 'Donor ' + (unik(c => c.donor) || '-'), unik(erHangar).replace(/, /g, '+') || 'Tanpa Hangar', tgl(w.slice(0, 10)), w.slice(11).replace(':', '.')].join('_').replace(/[\\/:*?"<>|]/g, '-').replace(/ /g, '-');
 }
+// legend layar yang ikut diekspor: blok warna status material dan warna baris status UMR
+function erLegenda(list) {
+  const beda = list.filter(c => cekPn(c) === BEDA_PN).length;
+  return {
+    status: [...KATEGORI.map(x => ({ teks: x.label + ': ' + list.reduce((a, c) => a + erBold(c).filter(b => kategori(b.st) === x).length, 0), bg: x.fg, fg: 'FFFFFF' })),
+      ...(beda ? [{ teks: beda + ' part dengan P/N berbeda', bg: 'F3E8FF', fg: '7E22CE' }] : [])],
+    umr: [...ER_UMR.map(x => ({ teks: x[0], bg: x[1], fg: '1E293B' })), { teks: 'Putih = belum ada UMR', bg: 'FFFFFF', fg: '1E293B' }],
+    catatan: 'Blok warna dengan huruf putih tebal = P/N cocok dengan part yang di-robbing; tanpa blok = P/N mirip, perlu dicek.'
+  };
+}
+/** Satu baris legend di PDF: judul diikuti kotak berwarna */
+function erLegendaPdf(doc, y, judul, isi) {
+  const rgb = h => h.match(/../g).map(n => parseInt(n, 16));
+  doc.setFontSize(7); doc.setTextColor(71, 85, 105); doc.text(judul, 10, y);
+  let x = 10 + 34;
+  isi.forEach(k => {
+    const w = doc.getTextWidth(k.teks) + 4;
+    doc.setFillColor(...rgb(k.bg)); doc.setDrawColor(203, 213, 225); doc.setLineWidth(.1); doc.rect(x, y - 3.2, w, 4.4, 'FD');
+    doc.setTextColor(...rgb(k.fg)); doc.text(k.teks, x + 2, y); x += w + 2;
+  });
+}
 async function erExcel(judul, ket, list, gambar, nama) {
   const wb = new ExcelJS.Workbook(), garis = { style: 'thin', color: { argb: 'FFCBD5E1' } };
   const kepala = (ws, sub) => { ws.getCell('A1').value = judul + ' | ' + sub; ws.getCell('A1').font = { bold: true, size: 14, color: { argb: 'FF0B2A45' } }; ws.getCell('A2').value = ket; ws.getCell('A2').font = { italic: true, color: { argb: 'FF64748B' } }; };
@@ -1213,12 +1234,23 @@ async function erExcel(judul, ket, list, gambar, nama) {
       if (s) { x.font = { bold: s.tebal, color: { argb: 'FF' + (s.fg || '1E293B') } }; if (s.bg) x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + s.bg } }; }
     }
   });
+  // legend ditulis sebagai sel berwarna mulai dari baris yang diminta
+  const legendaXlsx = (ws, baris, judulnya, isi) => [{ teks: judulnya }, ...isi].forEach((k, i) => {
+    const x = ws.getRow(baris).getCell(i + 1); x.value = k.teks; x.alignment = { vertical: 'middle', wrapText: true };
+    x.font = { bold: !i, size: 9, color: { argb: 'FF' + (k.fg || '475569') } };
+    if (k.bg) { x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + k.bg } }; x.border = { top: garis, bottom: garis, left: garis, right: garis }; }
+    ws.getRow(baris).height = 40;
+  });
   const d = wb.addWorksheet('Diagram', { pageSetup: { ...halaman, fitToHeight: 1 }, views: [{ showGridLines: false }] });
-  kepala(d, 'Diagram'); d.addImage(wb.addImage({ base64: gambar, extension: 'png' }), { tl: { col: 0, row: 3 }, ext: { width: 1400, height: 700 } });
+  kepala(d, 'Diagram'); d.columns = Array.from({ length: 8 }, () => ({ width: 24 })); d.addImage(wb.addImage({ base64: gambar, extension: 'png' }), { tl: { col: 0, row: 3 }, ext: { width: 1400, height: 700 } });
+  const lg = erLegenda(list);
+  legendaXlsx(d, 40, 'Status material (MRM):', lg.status); legendaXlsx(d, 41, 'Warna baris (status UMR):', lg.umr); d.getCell('A42').value = lg.catatan;
   erPerDonor(list).forEach(g => {
     const b = erTabel(g.list), sub = 'Aircraft Donor ' + g.donor + ' (' + g.hangar + ') - ' + g.list.length + ' item';
     b.isi = b.isi.map(r => r.map(v => bulanTeks(tgl(v))));
     const ws = lembar(g.donor); ws.columns = b.lebar.map(width => ({ width })); kepala(ws, sub); tulis(ws, [b.kepala, ...b.isi], b.gaya);
+    // baris 3: legend, ikut beku di atas tabel dan tercetak di halaman pertama sheet
+    const lgs = erLegenda(g.list); legendaXlsx(ws, 3, 'Legend:', [...lgs.status, ...lgs.umr]);
     ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + b.isi.length, column: b.kepala.length } };
     const r = erRingkas(g.list), bar = erBar(r), maks = Math.max(1, ...r.isi.map(v => v[3])), wr = lembar('Summary ' + g.donor);
     wr.columns = ER_RINGKAS.map(k => ({ width: k[1] })); kepala(wr, 'Summary P/N - ' + sub);
@@ -1242,6 +1274,9 @@ function erPdf(judul, ket, list, gambar, nama) {
   const ix0 = erTabel([]).kepala, ix = ER_PDF.map(k => ix0.indexOf(k[0])), total = ER_PDF.reduce((a, k) => a + k[1], 0);
   const doc = new jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3' }), bagian = [];
   doc.addImage(gambar, 'PNG', 10, 50, 400, 200, undefined, 'FAST');
+  const lg = erLegenda(list);
+  erLegendaPdf(doc, 260, 'Status material (MRM)', lg.status); erLegendaPdf(doc, 268, 'Warna baris (UMR)', lg.umr);
+  doc.setFontSize(7); doc.setTextColor(71, 85, 105); doc.text(lg.catatan, 10, 276);
   erPerDonor(list).forEach(g => {
     const b = erTabel(g.list); doc.addPage();
     bagian.push([doc.getNumberOfPages(), 'Aircraft Donor: ' + g.donor + ' (' + g.hangar + ') - ' + g.list.length + ' item']);
@@ -1252,6 +1287,7 @@ function erPdf(judul, ket, list, gambar, nama) {
       didParseCell: d => { if (erAngka(ER_PDF[d.column.index][0])) d.cell.styles.halign = 'center';
         const s = d.section === 'body' && b.gaya(d.row.index, ix[d.column.index]); if (s) Object.assign(d.cell.styles, { textColor: '#' + s.fg, fontStyle: s.tebal ? 'bold' : 'normal' }, s.bg ? { fillColor: '#' + s.bg } : {}); } });
   });
+  const halData = doc.getNumberOfPages();
   const r = erRingkas(list), lebarR = ER_RINGKAS.reduce((a, k) => a + k[1], 0);
   const bar = erBar(r);
   doc.addPage();
@@ -1272,6 +1308,8 @@ function erPdf(judul, ket, list, gambar, nama) {
     doc.setTextColor(255); doc.setFontSize(14); doc.text(latin(judul), 10, 10);
     const kini = bagian.filter(x => x[0] <= i).pop(); if (kini) { doc.setFontSize(11); doc.text(latin(kini[1]), 210, 10, { align: 'center' }); } doc.setFontSize(8); doc.text(latin(ket), 410, 10, { align: 'right' });
     doc.setTextColor(100); doc.text('Halaman ' + i + ' dari ' + hal, 410, 291, { align: 'right' });
+    // halaman data: legend di kaki halaman
+    if (i > 1 && i <= halData) { erLegendaPdf(doc, 289, 'Status material (MRM)', KATEGORI.map(x => ({ teks: x.label, bg: x.fg, fg: 'FFFFFF' }))); erLegendaPdf(doc, 294.5, 'Warna baris (UMR)', lg.umr); }
   }
   doc.save(nama + '.pdf');
 }
