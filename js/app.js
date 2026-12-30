@@ -682,8 +682,13 @@ const BANDING = [
 const DIGANTI = ['Order MDR / JC', 'Material (MRM)', 'No. PO (MRM)', 'Order text', 'Order status'];
 // sisipkan kolom komparasi tepat setelah kolom part
 const denganBanding = (kolom, banding) => { const l = kolom.filter(k => !DIGANTI.includes(k[0])), i = l.findIndex(k => k[0] === 'Part' || k[0] === 'Part name'); return [...l.slice(0, i + 1), ...banding, ...l.slice(i + 1)]; };
-const legendaPart = (el, list, ambil = itemKasus) => { const n = list.filter(c => cekPn(c) === BEDA_PN).length;
-  $(el).innerHTML = 'Part status: ' + KATEGORI.map(x => '<span class="tag ' + x.k + '">' + x.label + ': ' + list.reduce((a, c) => a + ambil(c).filter(b => kategori(b.st) === x).length, 0) + '</span>').join(' ') + (n ? ' · <span class="tag beda">' + n + ' PARTS WITH A DIFFERENT P/N</span>' : '') + ' · Colour block with bold white text = P/N matches the robbed part'; };
+// legend status di atas tabel: satu panel, satu baris per jenis warna
+const lgChip = (warna, teks, jumlah, kelas = '') => '<span class="lg-chip ' + kelas + '"><i style="background:' + warna + '"></i>' + teks + (jumlah == null ? '' : '<b>' + jumlah.toLocaleString('en-GB') + '</b>') + '</span>';
+const lgBaris = (judul, isi) => '<div class="lg-baris"><span class="lg-judul">' + judul + '</span><div>' + isi + '</div></div>';
+const lgStatus = (hitung, beda) => lgBaris('Material status', KATEGORI.map(x => lgChip('#' + x.fg, x.label, hitung(x))).join('') + (beda ? lgChip('#7c3aed', beda + ' PARTS WITH A DIFFERENT P/N', null, 'beda') : ''));
+const lgCatatan = tambahan => '<div class="lg-catatan"><span class="lg-contoh">P/N</span>Colour block = P/N matches the robbed part' + (tambahan || '') + '</div>';
+const legendaPart = (el, list, ambil = itemKasus) => {
+  $(el).innerHTML = lgStatus(x => list.reduce((a, c) => a + ambil(c).filter(b => kategori(b.st) === x).length, 0), list.filter(c => cekPn(c) === BEDA_PN).length) + lgCatatan(); };
 const BANDING_EKSPOR = [['Order JC / MDR', teksOrder, 20], ['Order description', orderDesk, 40], ['Order status', orderStat, 14], ['P/N material (MRM)', null, 20, 'pn'], ['Material status (MRM)', null, 28, 'st'], ['No. PO (MRM)', null, 16, 'po'], ['P/N check', cekPn, 13]];
 const gayaPart = m => m.cocok ? { fg: 'FFFFFF', bg: m.warna.fg, tebal: true } : { fg: m.warna.fg };
 // ekspor: satu baris per part material supaya tiap part punya warna status sendiri
@@ -1161,7 +1166,7 @@ function eksekutif() {
   $('er-saklar').innerHTML = [['All data', 0], [BL, 1], ['Other / unknown direction', 2]].map(([n, i]) => '<button type="button" role="tab" data-i="' + i + '" aria-selected="' + (i === erArah) + '" class="' + (i === erArah ? 'on' : '') + '">' + n + ' (' + isiTab(i).length + ')</button>').join('');
   [...$('er-saklar').children].forEach(b => b.onclick = () => { erArah = +b.dataset.i; keadaan('er-tab').hal = 0; eksekutif(); });
   grid('er-tab', isiTab(erArah), erKolom(), { sesudah: h => { erDasar = h; erGambarLayar(); legendaPart('er-legenda', h, erBold);
-    $('er-legenda').insertAdjacentHTML('beforeend', ' · no block = similar P/N, please check<br>Row colour (UMR status): ' + ER_UMR.map(x => '<span class="tag" style="background:#' + x[1] + ';color:#1E293B">' + x[0] + '</span>').join(' ') + ' · white = no UMR yet');
+    $('er-legenda').querySelector('.lg-catatan').outerHTML = lgBaris('UMR status <small>row colour</small>', ER_UMR.map(x => lgChip('#' + x[1], x[0], null, 'muda')).join('') + lgChip('#fff', 'No UMR yet', null, 'muda')) + lgCatatan(' <em>·</em> Plain text = similar P/N, please check');
     erCentang(h); } });
 }
 // kolom centang untuk memilih baris yang akan diunduh
