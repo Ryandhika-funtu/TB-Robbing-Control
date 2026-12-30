@@ -407,7 +407,7 @@ const Engine = (() => {
       else if (diBase(c.recip, c.d)) { rBase = true; dasar = 'Daftar pesawat base'; }
       else if (c.umr && !umrDonor && !/cancel/i.test(c.umrStatus)) { rBase = false; dasar = 'Dugaan: ada UMR, perlu konfirmasi'; }
       else if (c.mdr && c.recip && dugaStasiun(c)) { const [st, ket] = dugaStasiun(c); rBase = stasiun(st.split('/')[0], c.recip); dasar = 'Dugaan: stasiun RMS ' + st + ' (' + ket + ')'; }
-      else if (c.src.includes('WA')) { rBase = false; dasar = 'Dugaan: asal grup WA'; }
+      else if (c.src.includes('WA')) { rBase = false; dasar = 'Dugaan: asal WAG Part Transfer'; }
       else if (c.src.includes('UMR') && !umrDonor) { rBase = false; dasar = 'Dugaan: diajukan lewat UMR'; }
       if (c.mdr && dBase === null) dBase = true; // MDR diterbitkan pada pesawat donor di base
       const L = v => v ? 'Base' : 'Line';
@@ -433,7 +433,7 @@ const Engine = (() => {
       } else if (!c.rms && rmsDonor.has(c.donor)) c.gap.push('RMS belum ditemukan');
       if (c.rms && c.ordD === '') c.gap.push('Donor Order kosong');
       if (c.rms && c.ordR === '') c.gap.push('Recipient Order kosong');
-      if (c.src.length === 1 && c.src[0] === 'WA') c.gap.push('Baru dari WA saja');
+      if (c.src.length === 1 && c.src[0] === 'WA') c.gap.push('Baru dari WAG Part Transfer saja');
       if (!c.mdr && mdrDonor.has(c.donor)) c.gap.push('MDR');
       if (c.toc === 'Belum') c.gap.push('Approval TOC');
       if (dp.length && c.donor && !dp.includes(c.donor)) c.gap.push('Donor beda dengan portal (' + dp.join(', ') + ')');
