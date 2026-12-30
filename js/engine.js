@@ -49,7 +49,7 @@ const Engine = (() => {
   const fmt = d => d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : '';
 
   // ---------- Chat WhatsApp ----------
-  const WA_COLS = ['Message ID','Timestamp Masuk DB','Request Date','Sender','Item No','Recipient A/C Reg','Recipient Part Name','Recipient P/N','Recipient S/N','Recipient QTY','Reason / Problem','Recipient UMR','Robbing Application No','Donor A/C Reg / ESN','Donor P/N','Donor S/N','Tech Log Donor','Status Row','Approval TOC','Jenis'];
+  const WA_COLS = ['Message ID','Timestamp Masuk DB','Request Date','Sender','Item No','Recipient A/C Reg','Recipient Part Name','Recipient P/N','Recipient S/N','Recipient QTY','Reason / Problem','Recipient UMR','Robbing Application No','Donor A/C Reg / ESN','Donor P/N','Donor S/N','Tech Log Donor','Status Row','Approval TOC','Type'];
   const LINE = /^\u200e?\[(\d\d)\/(\d\d)\/(\d\d), (\d{1,2})\.(\d\d)\.(\d\d)(?:\s*([AP]M))?\] (.*?): (.*)$/;
   function messages(text) {
     const out = [];
@@ -131,7 +131,7 @@ const Engine = (() => {
       }
       c.end = o.t; u.forEach(n => c.umr.add(n));
       const balasTOC = o.x['Approval TOC'] === 'Ya' || /\bTOC\b/.test(s(o.x['Sender']));
-      c.log.push({ t: o.t, sumber: 'WA', teks: (balasTOC ? 'Persetujuan TOC' : c.log.length ? 'Susulan permintaan' : 'Permintaan di grup') + (u.length ? ', UMR ' + u.join(', ') : '') });
+      c.log.push({ t: o.t, sumber: 'WA', teks: (balasTOC ? 'TOC approval' : c.log.length ? 'Follow-up request' : 'Request in group') + (u.length ? ', UMR ' + u.join(', ') : '') });
       for (const [key, v] of Object.entries(o.x)) if (s(v) && !/^(-|will\s*(be)?\s*update.*)$/i.test(s(v))) c.x[key] = v;
       if (o.x['Approval TOC'] === 'Ya' || /\bTOC\b/.test(s(o.x['Sender']))) c.toc = true;
       else if (o.x['Approval TOC'] === 'Belum') c.belum = true;
@@ -189,7 +189,7 @@ const Engine = (() => {
       // isian penerima sering kosong atau sama dengan donor; registrasi aslinya tertulis pada kolom alasan
       const don = reg(donorRaw), lain = [...new Set((s(x['Reason / Problem']).toUpperCase().match(/\bPK\s*[-=]?\s*[A-Z]{3}\b/g) || []).map(reg))].filter(r => r !== don);
       const asli = (!w.a || w.a === don) && lain.length === 1 ? lain[0] : '';
-      if (asli) w.log = w.log.concat({ t: w.start, sumber: 'Aplikasi', teks: 'Penerima ' + asli + ' diambil dari kolom alasan (isian penerima: ' + (w.a || 'kosong') + ')' });
+      if (asli) w.log = w.log.concat({ t: w.start, sumber: 'App', teks: 'Recipient ' + asli + ' taken from the reason column (recipient field: ' + (w.a || 'empty') + ')' });
       const nc = baru({ log: w.log, alasan: s(x['Reason / Problem']), tl: s(x['Tech Log Donor']), d: w.start, recip: asli || w.a, pn: w.p, donor: reg(donorRaw) || donorRaw, part: s(x['Recipient Part Name']), qty: s(x['Recipient QTY']), sn: s(x['Donor S/N']), snR: s(x['Recipient S/N']),
         tipe: w.cross ? 'Cross Change' : 'Transfer', toc: w.toc ? 'Ya' : w.belum ? 'Belum' : '', umr: [...w.umr].join(', '), umrSrc: w.umr.size ? 'chat' : '', batal: w.batal, oleh: s((w.first || {})['Sender']), src: ['WA'] });
       kunci(nc, 'W:' + s(w.first['Message ID']) + '|' + w.a + '|' + w.p);
@@ -222,7 +222,7 @@ const Engine = (() => {
       c.sn = terisi(c.sn) || terisi(r['Donor S/N']); c.snR = terisi(c.snR) || terisi(r['Recipient S/N']);
       const od = s(r['Donor Order']).toUpperCase(), g = od.match(/^([TC])[A-Z]{2}(\d{4})(\d{2,3})[A-Z]\d+$/);
       if ('Donor Order' in r) { c.ordD = od; c.ordR = s(r['Recipient Order']); } c.posisi = c.posisi || od;
-      if (od) c.log[c.log.length - 1].teks += ', order donor ' + od + (c.ordR ? ', order penerima ' + c.ordR : '');
+      if (od) c.log[c.log.length - 1].teks += ', donor order ' + od + (c.ordR ? ', recipient order ' + c.ordR : '');
       if (g) { const k = don + '|' + g[1] + '|' + Number(g[3]) + '|' + a; if (!logbook.has(k)) logbook.set(k, []); logbook.get(k).push({ c, tgl: g[2], pns: [pn(r['Donor P/N']), pn(r['Recipient P/N'])].filter(Boolean) }); } c.stD = s(r['Station Donor']); c.stR = s(r['Station Recipient']); c.src.push('RMS');
       if (/CROSS/i.test(s(r['Status Dokumen']))) c.tipe = 'Cross Change';
     }
@@ -249,8 +249,8 @@ const Engine = (() => {
         const calon = (logbook.get(donor + '|' + (ref[1].toUpperCase() === 'A' ? 'T' : 'C') + '|' + Number(ref[2]) + '|' + a) || []).filter(x => !ref[3] || x.tgl === ref[3]);
         const cocok = calon.filter(x => x.pns.some(p => pns.includes(p)));
         const label = ref[1].toUpperCase() + 'ML seq ' + Number(ref[2]);
-        if (cocok.length === 1) { c = cocok[0].c; catatRef = 'Cocok dengan RMS lewat ' + label + ' dan P/N'; }
-        else if (!cocok.length && calon.length === 1 && !calon[0].c.mdr) { c = calon[0].c; c.perluRms = true; catatRef = 'Dugaan pasangan RMS lewat ' + label + ' saja (P/N belum cocok)'; }
+        if (cocok.length === 1) { c = cocok[0].c; catatRef = 'Matched with RMS by ' + label + ' and P/N'; }
+        else if (!cocok.length && calon.length === 1 && !calon[0].c.mdr) { c = calon[0].c; c.perluRms = true; catatRef = 'Suspected RMS pair by ' + label + ' only (P/N not matching yet)'; }
       }
       let stSeq = '';
       if (!c && ref && a) {
@@ -262,7 +262,7 @@ const Engine = (() => {
       kunci(c, 'M:' + donor + '|' + order); c.log.push({ t: tgl(m['Date']), sumber: (m['_jenis'] || 'MDR') + ' ' + (m['_sumber'] || 'Master Tracking'), teks: 'Order ' + order + ': ' + asliDesc + (m['_mat'] ? '\nMaterial (MRM): ' + m['_mat'] : '') });
       if (m['_mat']) c.matStatus = m['_mat'];
       if (stSeq) c.stSeq = stSeq;
-      if (catatRef) c.log.push({ t: null, sumber: 'Pencocokan', teks: catatRef });
+      if (catatRef) c.log.push({ t: null, sumber: 'Matching', teks: catatRef });
       pns.forEach(p => add(c.recip + '|' + p, c));
       c.mdr = c.mdr ? c.mdr + ', ' + order : order; if (!c.src.includes('MDR')) c.src.push('MDR');
     }
@@ -276,13 +276,13 @@ const Engine = (() => {
       if (!a && !don) continue;
       let c = a && p ? cari(a, p, don, d, 'dariDonor') : null;
       if (!c) c = baru({ d, recip: a, pn: p, donor: don });
-      c.dariDonor = true; kunci(c, 'D:' + don + '|' + a + '|' + p + '|' + fmt(d)); c.src.push('Daftar Donor');
+      c.dariDonor = true; kunci(c, 'D:' + don + '|' + a + '|' + p + '|' + fmt(d)); c.src.push('Donor List');
       c.donor = c.donor || don; c.d = c.d || d; c.part = c.part || s(r['Part Name']); c.qty = c.qty || s(r['Qty']);
       c.sn = isiKosong(c.sn) || isiKosong(r['S/N Part Donor']); c.status = s(r['Status']); c.pic = s(r['PIC']);
       c.alasan = c.alasan || s(r['Reason / Problem Description']); c.tl = isiKosong(c.tl) || isiKosong(r['Tech Log Donor']);
       const u = umrList(r['No UMR / PO']).join(', ');
       if (!c.umr && u) { c.umr = u; c.umrSrc = 'daftar donor'; }
-      c.log.push({ t: d, sumber: 'Daftar Donor', teks: [c.status, s(r['No UMR / PO']), s(r['Free Text'])].filter(Boolean).join(', ') || 'Tercatat' });
+      c.log.push({ t: d, sumber: 'Donor List', teks: [c.status, s(r['No UMR / PO']), s(r['Free Text'])].filter(Boolean).join(', ') || 'Recorded' });
     }
     for (const r of b2b) {
       const a = reg(r['Recipient A/C']), don = reg(r['Donor A/C']), p = pn(r['Part Number']), d = tgl(r['Tanggal']);
@@ -320,7 +320,7 @@ const Engine = (() => {
       if ('umr' in o.data) c.umrSrc = o.data.umr ? 'manual' : '';
       if (o.data.tanggal) c.d = tgl(o.data.tanggal);
       c.arahManual = o.data.arah || ''; c.diubah = [o.oleh, o.waktu].filter(Boolean).join(', ');
-      c.log.push({ t: tgl(o.waktu), sumber: 'Aplikasi', teks: (o.aksi === 'tambah' ? 'Dicatat' : 'Diubah') + ' oleh ' + (o.oleh || '-') });
+      c.log.push({ t: tgl(o.waktu), sumber: 'App', teks: (o.aksi === 'tambah' ? 'Recorded' : 'Changed') + ' by ' + (o.oleh || '-') });
     };
     for (const o of edit) {
       if (o.aksi === 'tambah') { const c = baru({ d: tgl(o.data.tanggal), src: ['Manual'] }); c.kunci = [o.id]; pakai(c, o); }
@@ -336,10 +336,10 @@ const Engine = (() => {
     const dugaStasiun = c => {
       const awal = awalP[c.donor] ? awalP[c.donor] - 14 * HARI : 0, sejak = jejak.filter(x => x.a === c.recip && (!awal || x.d >= awal));
       let st = sepakat(sejak.filter(x => x.don === c.donor).map(x => x.st), c.recip);
-      if (st) return [st, 'pasangan ' + c.donor + ' ke ' + c.recip];
+      if (st) return [st, 'pair ' + c.donor + ' to ' + c.recip];
       if (sejak.some(x => x.don === c.donor && x.st)) return null; // pasangan yang sama tercatat di base dan line
       st = sepakat(sejak.map(x => x.st), c.recip);
-      return st ? [st, 'pesawat ' + c.recip] : null;
+      return st ? [st, 'aircraft ' + c.recip] : null;
     };
     const byNo = {}, byRP = {};
     for (const u of umr) {
@@ -352,20 +352,20 @@ const Engine = (() => {
       if (!c.umr && c.d) {
         const near = (byRP[c.recip + '|' + c.pn] || []).filter(u => { const x = (tgl(u.umrDate) - c.d) / HARI; return x >= -45 && x <= 14; });
         const nos = [...new Set(near.map(u => u.umrNo))];
-        if (nos.length === 1) { hit = near; c.umr = nos[0]; c.umrSrc = 'saran portal'; }
-        else if (nos.length > 1) c.umrSrc = 'kandidat: ' + nos.join(', ');
+        if (nos.length === 1) { hit = near; c.umr = nos[0]; c.umrSrc = 'portal suggestion'; }
+        else if (nos.length > 1) c.umrSrc = 'candidate: ' + nos.join(', ');
         // tidak ada UMR atas nama penerima: cari UMR atas nama donor tanpa "robbing from" (pemenuhan donor)
         if (!c.umr && !c.umrSrc && c.donor && c.donor !== c.recip) {
           const milik = (byRP[c.donor + '|' + c.pn] || []).filter(u => !s(u.robbingFrom) && !/cancel/i.test(u.status) && Math.abs(tgl(u.umrDate) - c.d) <= 21 * HARI);
           const no = [...new Set(milik.map(u => u.umrNo))];
           if (no.length === 1) {
-            hit = milik; c.umr = no[0]; c.umrSrc = 'saran portal';
-            c.log.push({ t: tgl(milik[0].umrDate), sumber: 'UMR', teks: 'UMR ' + no[0] + ' atas nama donor, diduga pemenuhan donor' });
+            hit = milik; c.umr = no[0]; c.umrSrc = 'portal suggestion';
+            c.log.push({ t: tgl(milik[0].umrDate), sumber: 'UMR', teks: 'UMR ' + no[0] + ' in the donor\'s name, likely donor fulfilment' });
           }
         }
       }
       // status dan PO dari UMR: baris yang cocok, atau seluruh baris nomor UMR itu bila P/N berbeda
-      const barisUmr = hit.length ? hit : c.umrSrc === 'saran portal' ? [] : c.umr.split(', ').flatMap(n => byNo[n] || []);
+      const barisUmr = hit.length ? hit : c.umrSrc === 'portal suggestion' ? [] : c.umr.split(', ').flatMap(n => byNo[n] || []);
       const gabung = f => [...new Set(barisUmr.map(f).map(s).filter(Boolean))].join(', ');
       c.umrStatus = c.umrStatus || gabung(u => u.status);
       c.poUmr = hit.length || barisUmr.length === 1 ? gabung(u => u.purchaseOrder) : '';
@@ -377,7 +377,7 @@ const Engine = (() => {
         const teks = [c.alasan, ...barisUmr.flatMap(u => [u.robbingFrom, u.acProblem, u.msComm])].map(s).join(' ').toUpperCase();
         const lain = [...new Set((teks.match(/\bPK\s*[-=]?\s*[A-Z]{3}\b/g) || []).map(reg))].filter(r => r !== c.donor);
         if (lain.length === 1) {
-          c.log.push({ t: c.d, sumber: 'Aplikasi', teks: 'Penerima ' + lain[0] + ' diambil dari kolom teks (isian penerima: ' + (c.recip || 'kosong') + ')' });
+          c.log.push({ t: c.d, sumber: 'App', teks: 'Recipient ' + lain[0] + ' taken from the text column (recipient field: ' + (c.recip || 'empty') + ')' });
           c.recip = lain[0];
           c.recipDugaan = true;
         }
@@ -392,54 +392,56 @@ const Engine = (() => {
       else if (dBase === null && diRiwayat(c.donor, c.d)) dBase = true;
       else if (dBase === false && (diBase(c.donor, c.d) || diRiwayat(c.donor, c.d))) {
         dBase = true; c.stDKeliru = true;
-        c.log.push({ t: c.d, sumber: 'Aplikasi', teks: 'Stasiun donor pada RMS tertulis ' + c.stD + '. Pesawat sedang proyek base, sehingga isian RMS diduga keliru' });
+        c.log.push({ t: c.d, sumber: 'App', teks: 'Donor station on the RMS reads ' + c.stD + '. The aircraft is in a base project, so the RMS entry is likely wrong' });
       }
       let rBase = null, dasar = '';
       // UMR hanya penentu bila stasiun tidak diketahui; UMR batal dan UMR atas nama donor tidak dihitung
-      if (c.recip && c.recip === c.donor) dasar = 'Penerima sama dengan donor, periksa';
-      else if (c.toc === 'Ya' && !(c.stR && stasiun(c.stR, c.recip) && diRiwayat(c.recip, c.d))) { rBase = false; dasar = 'Persetujuan TOC' + (c.stR && stasiun(c.stR, c.recip) ? ' (RMS tertulis ' + c.stR + ')' : ''); }
+      if (c.recip && c.recip === c.donor) dasar = 'Recipient is the same as donor, check';
+      else if (c.toc === 'Ya' && !(c.stR && stasiun(c.stR, c.recip) && diRiwayat(c.recip, c.d))) { rBase = false; dasar = 'TOC approval' + (c.stR && stasiun(c.stR, c.recip) ? ' (RMS reads ' + c.stR + ')' : ''); }
       else if (diRiwayat(c.recip, c.d)) {
-        rBase = true; dasar = 'Proyek hangar di e-Monitoring';
-        if (c.stR && !stasiun(c.stR, c.recip)) { c.stRKeliru = true; c.log.push({ t: c.d, sumber: 'Aplikasi', teks: 'Stasiun penerima pada RMS tertulis ' + c.stR + '. Pesawat sedang proyek base menurut riwayat e-Monitoring' }); }
+        rBase = true; dasar = 'Hangar project in e-Monitoring';
+        if (c.stR && !stasiun(c.stR, c.recip)) { c.stRKeliru = true; c.log.push({ t: c.d, sumber: 'App', teks: 'Recipient station on the RMS reads ' + c.stR + '. The aircraft is in a base project according to e-Monitoring history' }); }
       }
-      else if (c.stR) { rBase = stasiun(c.stR, c.recip); dasar = 'Stasiun RMS ' + c.stR; }
-      else if (c.stSeq) { rBase = stasiun(c.stSeq.split('/')[0], c.recip); dasar = 'Stasiun RMS ' + c.stSeq + ' (nomor SEQ)'; }
-      else if (diBase(c.recip, c.d)) { rBase = true; dasar = 'Daftar pesawat base'; }
-      else if (c.umr && !umrDonor && !/cancel/i.test(c.umrStatus)) { rBase = false; dasar = 'Dugaan: ada UMR, perlu konfirmasi'; }
-      else if (c.mdr && c.recip && dugaStasiun(c)) { const [st, ket] = dugaStasiun(c); rBase = stasiun(st.split('/')[0], c.recip); dasar = 'Dugaan: stasiun RMS ' + st + ' (' + ket + ')'; }
-      else if (c.src.includes('WA')) { rBase = false; dasar = 'Dugaan: asal WAG Part Transfer'; }
-      else if (c.src.includes('UMR') && !umrDonor) { rBase = false; dasar = 'Dugaan: diajukan lewat UMR'; }
+      else if (c.stR) { rBase = stasiun(c.stR, c.recip); dasar = 'RMS station ' + c.stR; }
+      else if (c.stSeq) { rBase = stasiun(c.stSeq.split('/')[0], c.recip); dasar = 'RMS station ' + c.stSeq + ' (SEQ number)'; }
+      else if (diBase(c.recip, c.d)) { rBase = true; dasar = 'Base aircraft list'; }
+      else if (c.umr && !umrDonor && !/cancel/i.test(c.umrStatus)) { rBase = false; dasar = 'Suspected: UMR exists, needs confirmation'; }
+      else if (c.mdr && c.recip && dugaStasiun(c)) { const [st, ket] = dugaStasiun(c); rBase = stasiun(st.split('/')[0], c.recip); dasar = 'Suspected: RMS station ' + st + ' (' + ket + ')'; }
+      else if (c.src.includes('WA')) { rBase = false; dasar = 'Suspected: origin WAG Part Transfer'; }
+      else if (c.src.includes('UMR') && !umrDonor) { rBase = false; dasar = 'Suspected: requested via UMR'; }
       if (c.mdr && dBase === null) dBase = true; // MDR diterbitkan pada pesawat donor di base
       const L = v => v ? 'Base' : 'Line';
-      const asal = dBase !== null ? L(dBase) : reg(c.donor) ? 'Pesawat non-proyek' : c.donor && c.donor !== '-' ? 'Komponen' : 'Donor tak tertulis';
-      c.arah = asal + ' → ' + (rBase === null ? 'Belum diketahui' : L(rBase));
+      const asal = dBase !== null ? L(dBase) : reg(c.donor) ? 'Non-project aircraft' : c.donor && c.donor !== '-' ? 'Component' : 'Donor not written';
+      c.arah = asal + ' → ' + (rBase === null ? 'Unknown' : L(rBase));
       c.dasar = dasar;
-      if (c.arahManual) { c.arah = c.arahManual; c.dasar = 'Diisi manual'; }
+      if (c.arahManual) { c.arah = c.arahManual; c.dasar = 'Filled manually'; }
 
-      if (c.recipDugaan || (c.recip && c.recip === c.donor)) c.gap.push('Penerima perlu konfirmasi');
+      if (c.recipDugaan || (c.recip && c.recip === c.donor)) c.gap.push('Recipient needs confirmation');
       if (!c.umr) c.gap.push('UMR');
-      else if (c.umrSrc === 'saran portal') c.gap.push('UMR perlu konfirmasi');
+      else if (c.umrSrc === 'portal suggestion') c.gap.push('UMR needs confirmation');
       if (!c.donor) c.gap.push('Donor');
-      if (c.stDKeliru) c.gap.push('Stasiun donor RMS keliru');
-      if (c.stRKeliru) c.gap.push('Stasiun penerima RMS keliru');
-      if (c.perluRms) c.gap.push('RMS perlu konfirmasi');
+      if (c.stDKeliru) c.gap.push('Wrong RMS donor station');
+      if (c.stRKeliru) c.gap.push('Wrong RMS recipient station');
+      if (c.perluRms) c.gap.push('RMS needs confirmation');
       // baris WA tanpa RMS aktif: bila proposalnya dibatalkan dan tidak ada pengganti, sebut nomornya
       const sepadan = x => x.don === c.donor && x.a === c.recip && x.pns.includes(c.pn) && !!c.d && Math.abs(x.d - c.d) <= 7 * HARI;
       const urung = !c.rms && c.src.includes('WA') && !rmsAktif.some(sepadan) ? rmsUrung.filter(sepadan) : [];
       if (urung.length) {
         c.rmsBatal = urung.map(x => x.no).join(', ');
-        c.gap.push('RMS dibatalkan (No. ' + c.rmsBatal + ')');
-        urung.forEach(x => c.log.push({ t: x.d, sumber: 'RMS', teks: 'RMS ' + x.no + ' dibatalkan. Pastikan ke tim apakah part jadi diambil' }));
-      } else if (!c.rms && rmsDonor.has(c.donor)) c.gap.push('RMS belum ditemukan');
-      if (c.rms && c.ordD === '') c.gap.push('Donor Order kosong');
-      if (c.rms && c.ordR === '') c.gap.push('Recipient Order kosong');
-      if (c.src.length === 1 && c.src[0] === 'WA') c.gap.push('Baru dari WAG Part Transfer saja');
+        c.gap.push('RMS cancelled (No. ' + c.rmsBatal + ')');
+        urung.forEach(x => c.log.push({ t: x.d, sumber: 'RMS', teks: 'RMS ' + x.no + ' cancelled. Confirm with the team whether the part was taken' }));
+      } else if (!c.rms && rmsDonor.has(c.donor)) c.gap.push('RMS not found');
+      if (c.rms && c.ordD === '') c.gap.push('Donor Order empty');
+      if (c.rms && c.ordR === '') c.gap.push('Recipient Order empty');
+      if (c.src.length === 1 && c.src[0] === 'WA') c.gap.push('Only from WAG Part Transfer so far');
       if (!c.mdr && mdrDonor.has(c.donor)) c.gap.push('MDR');
       if (c.toc === 'Belum') c.gap.push('Approval TOC');
-      if (dp.length && c.donor && !dp.includes(c.donor)) c.gap.push('Donor beda dengan portal (' + dp.join(', ') + ')');
+      if (dp.length && c.donor && !dp.includes(c.donor)) c.gap.push('Donor differs from portal (' + dp.join(', ') + ')');
       c.tanggal = fmt(c.d);
+      // nilai tindak lanjut yang tersimpan sebelum aplikasi berbahasa Inggris
+      c.tindak = { Selesai: 'Done', Proses: 'In progress' }[c.tindak] || c.tindak;
       c.id = c.kunci[0] || '';
-      if (/dlvr/i.test(c.status)) c.gap = c.gap.filter(g => g !== 'UMR perlu konfirmasi');
+      if (/dlvr/i.test(c.status)) c.gap = c.gap.filter(g => g !== 'UMR needs confirmation');
       c.log.sort((a, b) => (a.t || 8.64e15) - (b.t || 8.64e15));
     }
     return cases.filter(c => c.src[0] === 'Manual' || !c.d || !mulai || c.d >= mulai).sort((a, b) => (b.d || 0) - (a.d || 0));
