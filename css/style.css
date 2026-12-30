@@ -158,7 +158,7 @@ button.saring-kol svg{width:13px;height:13px}button.saring-kol.aktif{background:
 .halaman{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:10px 0 16px}.halaman label{font-size:12.5px;color:var(--muted)}.halaman select{padding:5px 8px;margin-left:4px}
 .halaman .nav-hal{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}.halaman .nav-hal button{padding:4px 11px}.halaman .sub{margin:0}.halaman button:disabled{cursor:default}
 .tutorial li{margin-bottom:10px}.tutorial img{display:block;max-width:100%;height:auto;margin-top:8px;border:1px solid var(--line);border-radius:8px}
-tbody td.berpita .pita.kritis.cocok{background:#C81E1E}tbody td.berpita .pita.proses.cocok{background:#B45309}tbody td.berpita .pita.kirim.cocok{background:#1D4ED8}tbody td.berpita .pita.avail.cocok{background:#15803D}tbody td.berpita .pita.lain.cocok{background:#475569}tbody td.berpita .pita.cocok{color:#fff;font-weight:800;border-radius:4px;padding:0 6px;margin:1px 0}
+tbody td.berpita .pita.kritis.cocok{background:rgba(200,30,30,.18);color:#c81e1e;font-weight:700}tbody td.berpita .pita.proses.cocok{background:rgba(180,83,9,.18);color:#b45309;font-weight:700}tbody td.berpita .pita.kirim.cocok{background:rgba(29,78,216,.18);color:#1d4ed8;font-weight:700}tbody td.berpita .pita.avail.cocok{background:rgba(21,128,61,.18);color:#15803d;font-weight:700}tbody td.berpita .pita.lain.cocok{background:rgba(71,85,105,.18);color:#475569;font-weight:700}tbody td.berpita .pita.cocok{color:#fff;font-weight:800;border-radius:4px;padding:0 6px;margin:1px 0}
 .er-gambar{padding:8px}.er-gambar canvas{display:block;width:100%;height:auto;border-radius:8px}th.er-cek,td.er-cek{width:34px;text-align:center}.er-cek input{width:16px;height:16px;accent-color:var(--navy)}
 #er-legenda,#m-legenda,#pw-legenda{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:0;margin:0 0 12px;font-size:12px;color:var(--ink);overflow:hidden}
 #er-legenda:empty,#m-legenda:empty,#pw-legenda:empty{display:none}
@@ -175,3 +175,5 @@ tbody td.berpita .pita.kritis.cocok{background:#C81E1E}tbody td.berpita .pita.pr
 .lg-catatan em{font-style:normal}
 .lg-contoh{background:#475569;color:#fff;font-weight:700;font-size:10px;border-radius:4px;padding:1px 6px}
 @media(max-width:700px){.lg-baris{grid-template-columns:1fr;gap:6px}}
+.pita.gabung+.pita.gabung{margin-top:4px}
+.lg-contoh{background:rgba(71,85,105,.18);color:#475569}

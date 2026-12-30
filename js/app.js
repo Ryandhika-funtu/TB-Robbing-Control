@@ -690,7 +690,9 @@ const lgCatatan = tambahan => '<div class="lg-catatan"><span class="lg-contoh">P
 const legendaPart = (el, list, ambil = itemKasus) => {
   $(el).innerHTML = lgStatus(x => list.reduce((a, c) => a + ambil(c).filter(b => kategori(b.st) === x).length, 0), list.filter(c => cekPn(c) === BEDA_PN).length) + lgCatatan(); };
 const BANDING_EKSPOR = [['Order JC / MDR', teksOrder, 20], ['Order description', orderDesk, 40], ['Order status', orderStat, 14], ['P/N material (MRM)', null, 20, 'pn'], ['Material status (MRM)', null, 28, 'st'], ['No. PO (MRM)', null, 16, 'po'], ['P/N check', cekPn, 13]];
-const gayaPart = m => m.cocok ? { fg: 'FFFFFF', bg: m.warna.fg, tebal: true } : { fg: m.warna.fg };
+// warna blok dibuat tipis seperti aliran pada diagram: warna kategori dicampur putih
+const tipis = (hex, a = .2) => hex.match(/../g).map(h => Math.round(255 - (255 - parseInt(h, 16)) * a).toString(16).padStart(2, '0')).join('').toUpperCase();
+const gayaPart = m => m.cocok ? { fg: m.warna.fg, bg: tipis(m.warna.fg), tebal: true } : { fg: m.warna.fg };
 // ekspor: satu baris per part material supaya tiap part punya warna status sendiri
 function tabelBanding(judul, list, kolom, ambil = itemKasus, banding = BANDING_EKSPOR) {
   const kol = denganBanding(kolom, banding), isi = [], meta = [];
@@ -1060,20 +1062,25 @@ const erMirip = c => erBold(c).length || !c.pn ? [] : itemKasus(c).filter(b => b
 const erMaterial = c => { const t = erBold(c); return t.length ? t : erMirip(c); };
 const erCek = c => erMirip(c).length ? 'Similar P/N, check' : cekPn(c);
 // warna baris menurut status UMR; status gabungan mengikuti yang paling belum selesai (urutan daftar ini)
-const ER_UMR = [['Payment / hold', 'FDE2E2', /payment|\bPI\b|hold/i], ['Sourcing / PO', 'FFE8D1', /approved|sourcing|\bBDP\b|\bPO\b|AOG/i], ['Repair / process', 'FFF6C7', /repair|release|readiness|verify/i],
-  ['Shipping', 'DDEBFB', /shipment|custom|\bRIC\b|\bQI\b|MRIR/i], ['Available / Installed', 'DEF4E4', /available|installed/i], ['Cancelled / no status', 'E9EDF2', /[\s\S]*/]];
+const ER_UMR = [['Payment / hold', 'FEF0F0', /payment|\bPI\b|hold/i], ['Sourcing / PO', 'FFF3E7', /approved|sourcing|\bBDP\b|\bPO\b|AOG/i], ['Repair / process', 'FFFAE2', /repair|release|readiness|verify/i],
+  ['Shipping', 'EDF4FD', /shipment|custom|\bRIC\b|\bQI\b|MRIR/i], ['Available / Installed', 'EDF9F1', /available|installed/i], ['Cancelled / no status', 'F3F5F8', /[\s\S]*/]];
 const erWarnaUmr = c => c.umr ? ER_UMR.find(x => x[2].test(String(c.umrStatus || ''))) : null;
-const ER_MATERIAL = ['P/N material (MRM)', 'Material status (MRM)', 'No. PO (MRM)'];
+const ER_MATERIAL = ['P/N & status (MRM)', 'No. PO (MRM)'];
 // kolom berisi angka (nomor, qty, jumlah) dibuat rata tengah
 const erAngka = n => /^(no\b|no\.|qty|total qty|umr$|has umr|umr needs|no umr|donor order|recipient order)/i.test(String(n).trim());
 const erPita = k => ({ kelas: 'berpita', html: c => { const tebal = erBold(c).length;
   return erMaterial(c).map(b => '<div class="pita ' + kategori(b.st).k + (tebal ? ' cocok' : '') + '">' + esc(b[k]) + '</div>').join(''); } });
-const ER_BANDING = BANDING.map(x => { const k = { 'P/N material (MRM)': 'pn', 'Material status (MRM)': 'st', 'No. PO (MRM)': 'po' }[x[0]];
-  if (k) return [x[0], c => erMaterial(c).map(b => b[k]).join('\n'), 0, c => erMaterial(c).map(b => b[k]), erPita(k)];
+const ER_PNST = 'P/N & status (MRM)';
+const erGabung = c => erMaterial(c).map(b => ({ ...b, pnst: b.pn + '\n' + b.st }));
+const erPitaGabung = { kelas: 'berpita', html: c => { const tebal = erBold(c).length;
+  return erMaterial(c).map(b => '<div class="pita gabung ' + kategori(b.st).k + (tebal ? ' cocok' : '') + '">' + esc(b.pn) + '<br>' + esc(b.st) + '</div>').join(''); } };
+const ER_BANDING = BANDING.filter(x => x[0] !== 'Material status (MRM)').map(x => {
+  if (x[0] === 'P/N material (MRM)') return [ER_PNST, c => erGabung(c).map(b => b.pnst).join('\n'), 0, c => erMaterial(c).flatMap(b => [b.pn, b.st]), erPitaGabung];
+  if (x[0] === 'No. PO (MRM)') return [x[0], c => erMaterial(c).map(b => b.po).join('\n'), 0, c => erMaterial(c).map(b => b.po), erPita('po')];
   return x[0] === 'P/N check' ? [x[0], erCek, 0, c => [erCek(c)], { kelas: '', html: c => cekPn(c) === BEDA_PN ? '<span class="tag beda">' + erCek(c) + '</span>' : esc(erCek(c)) }] : x; });
-const ER_BANDING_EKSPOR = BANDING_EKSPOR.map(x => x[0] === 'P/N check' ? ['P/N check', erCek, 13] : x);
+const ER_BANDING_EKSPOR = BANDING_EKSPOR.filter(x => x[3] !== 'st').map(x => x[3] === 'pn' ? [ER_PNST, null, 28, 'pnst'] : x[0] === 'P/N check' ? ['P/N check', erCek, 13] : x);
 function erTabel(list) {
-  const kol = erSisip(RINCI, ['Hangar', erHangar, 12]), b = tabelBanding('Data', list, kol, erMaterial, ER_BANDING_EKSPOR), warna = [], dasar = b.gaya;
+  const kol = erSisip(RINCI, ['Hangar', erHangar, 12]), b = tabelBanding('Data', list, kol, erGabung, ER_BANDING_EKSPOR), warna = [], dasar = b.gaya;
   list.forEach(c => { for (let i = 0; i < Math.max(1, erMaterial(c).length); i++) warna.push(erWarnaUmr(c)); });
   b.gaya = (r, k) => { const s = dasar(r, k); return warna[r] && !ER_MATERIAL.includes(b.kepala[k]) ? { fg: '1E293B', ...s, bg: warna[r][1] } : s; };
   return b;
@@ -1209,10 +1216,10 @@ function erNamaBerkas(list) {
 function erLegenda(list) {
   const beda = list.filter(c => cekPn(c) === BEDA_PN).length;
   return {
-    status: [...KATEGORI.map(x => ({ teks: x.label + ': ' + list.reduce((a, c) => a + erBold(c).filter(b => kategori(b.st) === x).length, 0), bg: x.fg, fg: 'FFFFFF' })),
+    status: [...KATEGORI.map(x => ({ teks: x.label + ': ' + list.reduce((a, c) => a + erBold(c).filter(b => kategori(b.st) === x).length, 0), bg: tipis(x.fg), fg: x.fg })),
       ...(beda ? [{ teks: beda + ' PARTS WITH A DIFFERENT P/N', bg: 'F3E8FF', fg: '7E22CE' }] : [])],
     umr: [...ER_UMR.map(x => ({ teks: x[0], bg: x[1], fg: '1E293B' })), { teks: 'White = no UMR yet', bg: 'FFFFFF', fg: '1E293B' }],
-    catatan: 'Colour block with bold white text = P/N matches the robbed part; no block = similar P/N, please check.'
+    catatan: 'Colour block with bold text = P/N matches the robbed part; no block = similar P/N, please check.'
   };
 }
 /** Satu baris legend di PDF: judul diikuti kotak berwarna */
@@ -1275,7 +1282,7 @@ async function erExcel(judul, ket, list, gambar, nama) {
   unduh(await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression: 'DEFLATE' }), nama + '.xlsx');
 }
 // kolom PDF dibatasi agar tetap terbaca di A3 lanskap; Excel memuat semua kolom
-const ER_PDF = [['Date', 17], ['Direction', 17], ['Hangar', 17], ['Donor', 15], ['Recipient', 16], ['P/N', 24], ['Part name', 30], ['Order JC / MDR', 24], ['Order description', 50], ['Order status', 22], ['P/N material (MRM)', 28], ['Material status (MRM)', 36], ['No. PO (MRM)', 20], ['No. RMS', 18], ['UMR', 20], ['UMR status', 18]];
+const ER_PDF = [['Date', 17], ['Direction', 17], ['Hangar', 17], ['Donor', 15], ['Recipient', 16], ['P/N', 24], ['Part name', 30], ['Order JC / MDR', 24], ['Order description', 50], ['Order status', 22], ['P/N & status (MRM)', 40], ['No. PO (MRM)', 19], ['No. RMS', 17], ['UMR', 19], ['UMR status', 19], ['No. PO (UMR)', 19]];
 function erPdf(judul, ket, list, gambar, nama) {
   const ix0 = erTabel([]).kepala, ix = ER_PDF.map(k => ix0.indexOf(k[0])), total = ER_PDF.reduce((a, k) => a + k[1], 0);
   const doc = new jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3' }), bagian = [];
@@ -1315,7 +1322,7 @@ function erPdf(judul, ket, list, gambar, nama) {
     const kini = bagian.filter(x => x[0] <= i).pop(); if (kini) { doc.setFontSize(11); doc.text(latin(kini[1]), 210, 10, { align: 'center' }); } doc.setFontSize(8); doc.text(latin(ket), 410, 10, { align: 'right' });
     doc.setTextColor(100); doc.text('Page ' + i + ' of ' + hal, 410, 291, { align: 'right' });
     // halaman data: legend di kaki halaman
-    if (i > 1 && i <= halData) { erLegendaPdf(doc, 289, 'Material status (MRM)', KATEGORI.map(x => ({ teks: x.label, bg: x.fg, fg: 'FFFFFF' }))); erLegendaPdf(doc, 294.5, 'Row colour (UMR)', lg.umr); }
+    if (i > 1 && i <= halData) { erLegendaPdf(doc, 289, 'Material status (MRM)', KATEGORI.map(x => ({ teks: x.label, bg: tipis(x.fg), fg: x.fg }))); erLegendaPdf(doc, 294.5, 'Row colour (UMR)', lg.umr); }
   }
   doc.save(nama + '.pdf');
 }
