@@ -177,3 +177,4 @@ tbody td.berpita .pita.kritis.cocok{background:rgba(200,30,30,.18);color:#c81e1e
 @media(max-width:700px){.lg-baris{grid-template-columns:1fr;gap:6px}}
 .pita.gabung+.pita.gabung{margin-top:4px}
 .lg-contoh{background:rgba(71,85,105,.18);color:#475569}
+.order-sel{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}.order-sel .tag{margin:0}

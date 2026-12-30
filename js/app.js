@@ -672,7 +672,9 @@ const nilaiItem = (c, k) => itemKasus(c).map(b => b[k]);
 const teksOrder = c => c.orders && c.orders.length ? orderTeks(c) : c.mdrStatus || '';
 const pita = k => ({ kelas: 'berpita', html: c => itemKasus(c).map(b => '<div class="pita ' + kategori(b.st).k + (pnCocok(c, b.pn) ? ' cocok' : '') + '">' + esc(b[k]) + '</div>').join('') });
 const BANDING = [
-  ['Order JC / MDR', c => c.calon ? '<span class="tag gap">Possible</span><br>' + (c.orders || []).map(o => esc(o.jenis + ' ' + o.no)).join('<br>') : (c.orders || []).length ? temuanMdr(c) + c.orders.map(o => '<b>' + esc(o.jenis + ' ' + o.no) + '</b>').join('<br>') : '<span class="tag' + (c.mdrStatus === 'No MDR yet' ? ' gap' : '') + '">' + esc(c.mdrStatus || '-') + '</span>', 1, c => teksOrder(c).split('\n')],
+  // label (Possible, Finding from MDR, No MDR yet) selalu di atas nomor order, rata tengah
+  ['Order JC / MDR', c => '<div class="order-sel">' + (c.calon ? '<span class="tag gap">Possible</span>' + (c.orders || []).map(o => '<span>' + esc(o.jenis + ' ' + o.no) + '</span>').join('')
+    : (c.orders || []).length ? temuanMdr(c) + c.orders.map(o => '<b>' + esc(o.jenis + ' ' + o.no) + '</b>').join('') : '<span class="tag' + (c.mdrStatus === 'No MDR yet' ? ' gap' : '') + '">' + esc(c.mdrStatus || '-') + '</span>') + '</div>', 1, c => teksOrder(c).split('\n')],
   ['Order description', orderDesk, 0, c => orderDesk(c).split('\n'), { kelas: 'uraian', html: c => esc(orderDesk(c)).replace(/\n/g, '<br>') }],
   ['Order status', orderStat, 0, c => orderStat(c).split('\n'), { kelas: 'berpita', html: c => esc(orderStat(c)).replace(/\n/g, '<br>') }],
   ['P/N material (MRM)', c => nilaiItem(c, 'pn').join('\n'), 0, c => nilaiItem(c, 'pn'), pita('pn')],
