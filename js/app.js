@@ -1106,21 +1106,22 @@ function erKondisi(c) {
 }
 const ER_UMUR = [['0-30 hari', 0, 30], ['31-90 hari', 31, 90], ['91-180 hari', 91, 180], ['> 180 hari', 181, 1e9]];
 
-/** Diagram ringkasan pada kanvas 2400 x 1200, dipakai di layar, PDF, dan Excel */
-function erDiagram(cv, list) {
-  cv.width = 2400; cv.height = 1200;
+/** Diagram ringkasan setinggi 1200. Lebar 2400 untuk PDF dan Excel; di layar mengikuti lebar halaman */
+function erDiagram(cv, list, lebar = 2400) {
+  cv.width = lebar; cv.height = 1200;
+  const dx = lebar - 2400, kartu = (lebar - 48 - 4 * 14) / 5;
   const x = cv.getContext('2d'), F = (u, b) => (b || 400) + ' ' + u + 'px "Segoe UI", Arial, sans-serif';
   const INK = '#1e293b', ABU = '#64748b', GARIS = '#e2e8f0', NAVY = '#33557a';
   const kotak = (a, b, w, h, r, isi, tepi) => { x.beginPath(); x.roundRect(a, b, w, h, r); x.fillStyle = isi; x.fill(); if (tepi) { x.strokeStyle = tepi; x.lineWidth = 2; x.stroke(); } };
   const teks = (t, a, b, u, warna, tebal, rata) => { x.font = F(u, tebal); x.fillStyle = warna; x.textAlign = rata || 'left'; x.textBaseline = 'middle'; x.fillText(t, a, b); };
-  kotak(0, 0, 2400, 1200, 0, '#fff');
+  kotak(0, 0, lebar, 1200, 0, '#fff');
   // kartu angka: putih dengan garis warna tipis
   [['Item belum terpenuhi', list.length, NAVY], ['Base → Line', list.filter(c => kelompok(c) === 1).length, '#c2703d'], ['Arah lain / belum diketahui', list.filter(c => kelompok(c) === 2).length, '#94a3b8'],
     ['Tertahan (krusial)', list.filter(c => erKondisi(c) === 0).length, '#b4534b'], ['Belum ada order', list.filter(c => erKondisi(c) === 5).length, '#4f7f78']].forEach(([j, n, w], i) => {
-    const a = 24 + i * 473; kotak(a, 24, 459, 132, 14, '#fff', GARIS); kotak(a + 18, 46, 7, 88, 4, w); teks(j, a + 46, 64, 27, ABU, 600); teks(n.toLocaleString('id-ID'), a + 46, 117, 54, INK, 700);
+    const a = 24 + i * (kartu + 14); kotak(a, 24, kartu, 132, 14, '#fff', GARIS); kotak(a + 18, 46, 7, 88, 4, w); teks(j, a + 46, 64, 27, ABU, 600); teks(n.toLocaleString('id-ID'), a + 46, 117, 54, INK, 700);
   });
-  kotak(24, 180, 1620, 996, 14, '#fff', GARIS); teks('Aliran item: Hangar → Aircraft Donor → Kondisi part', 52, 222, 30, INK, 600);
-  if (!list.length) teks('Tidak ada data.', 834, 680, 30, ABU, 400, 'center');
+  kotak(24, 180, 1620 + dx, 996, 14, '#fff', GARIS); teks('Aliran item: Hangar → Aircraft Donor → Kondisi part', 52, 222, 30, INK, 600);
+  if (!list.length) teks('Tidak ada data.', 834 + dx / 2, 680, 30, ABU, 400, 'center');
   else {
     const hit = f => list.reduce((m, c) => m.set(f(c), (m.get(f(c)) || 0) + 1), new Map());
     const hangar = [...hit(erHangar).keys()].sort(), donor = [...hit(c => c.donor).keys()].sort((a, b) => erHangar({ donor: a }).localeCompare(erHangar({ donor: b })) || a.localeCompare(b));
@@ -1132,29 +1133,33 @@ function erDiagram(cv, list) {
     const A = susun(hangar, erHangar), B = susun(donor, c => c.donor), C = susun(kondisi, erKondisi);
     const pita = (dari, ke, x1, x2, n, warna) => { const h = n * skala, y1 = dari.keluar, y2 = ke.masuk, m = (x1 + x2) / 2; dari.keluar += h; ke.masuk += h;
       x.beginPath(); x.moveTo(x1, y1); x.bezierCurveTo(m, y1, m, y2, x2, y2); x.lineTo(x2, y2 + h); x.bezierCurveTo(m, y2 + h, m, y1 + h, x1, y1 + h); x.closePath(); x.globalAlpha = .22; x.fillStyle = warna; x.fill(); x.globalAlpha = 1; };
-    donor.forEach(d => { const c = list.find(v => v.donor === d); pita(A.get(erHangar(c)), B.get(d), 268, 760, B.get(d).n, warnaH(erHangar(c))); });
-    donor.forEach(d => kondisi.forEach(k => { const n = list.filter(c => c.donor === d && erKondisi(c) === k).length; if (n) pita(B.get(d), C.get(k), 778, 1260, n, ER_KONDISI[k][1]); }));
+    donor.forEach(d => { const c = list.find(v => v.donor === d); pita(A.get(erHangar(c)), B.get(d), 268, 760 + dx / 2, B.get(d).n, warnaH(erHangar(c))); });
+    donor.forEach(d => kondisi.forEach(k => { const n = list.filter(c => c.donor === d && erKondisi(c) === k).length; if (n) pita(B.get(d), C.get(k), 778 + dx / 2, 1260 + dx, n, ER_KONDISI[k][1]); }));
     const simpul = (s, a, warna, judul, kanan) => { kotak(a, s.y, 18, Math.max(3, s.h), 4, warna); const t = s.y + s.h / 2, tx = kanan ? a + 32 : a - 14, rata = kanan ? 'left' : 'right';
       teks(judul, tx, t - 14, 25, INK, 600, rata); teks(s.n + ' item (' + Math.round(s.n / list.length * 100) + '%)', tx, t + 17, 22, ABU, 400, rata); };
     hangar.forEach(h => simpul(A.get(h), 250, warnaH(h), h));
-    donor.forEach(d => simpul(B.get(d), 760, '#475569', d, true));
-    kondisi.forEach(k => simpul(C.get(k), 1260, ER_KONDISI[k][1], ER_KONDISI[k][0], true));
+    donor.forEach(d => simpul(B.get(d), 760 + dx / 2, '#475569', d, true));
+    kondisi.forEach(k => simpul(C.get(k), 1260 + dx, ER_KONDISI[k][1], ER_KONDISI[k][0], true));
   }
   const batang = (judul, a, b, h, baris) => { kotak(a, b, 708, h, 14, '#fff', GARIS); teks(judul, a + 28, b + 42, 30, INK, 600); const maks = Math.max(1, ...baris.map(r => r[1])), jarak = (h - 100) / Math.max(5, baris.length);
     baris.forEach(([k, n], i) => { const y = b + 98 + i * jarak; teks(k, a + 28, y, 25, INK); kotak(a + 224, y - 11, 370, 22, 6, '#f1f5f9'); if (n) kotak(a + 224, y - 11, Math.max(10, n / maks * 370), 22, 6, '#7f9cbc'); teks(String(n), a + 680, y, 26, INK, 600, 'right'); }); };
   const umurnya = ER_UMUR.map(([j, a, b]) => [j, list.filter(c => umur(c) !== null && umur(c) >= a && umur(c) <= b).length]), tanpa = list.filter(c => umur(c) === null).length;
-  batang('Umur item', 1668, 180, 520, tanpa ? [...umurnya, ['Tanpa tanggal', tanpa]] : umurnya);
-  batang('5 penerima terbanyak', 1668, 724, 452, hitungPer(list, c => c.recip).slice(0, 5).map(([k, v]) => [k, jml(v)]));
+  batang('Umur item', 1668 + dx, 180, 520, tanpa ? [...umurnya, ['Tanpa tanggal', tanpa]] : umurnya);
+  batang('5 penerima terbanyak', 1668 + dx, 724, 452, hitungPer(list, c => c.recip).slice(0, 5).map(([k, v]) => [k, jml(v)]));
 }
 
 let erArah = 0, erDasar = null;
+// tinggi di layar tetap (maks. 512 px), lebar diagram mengisi halaman pada zoom berapa pun
+const erLebar = () => Math.max(2400, Math.round(($('er-diagram').parentNode.clientWidth - 16) * 1200 / 512));
+const erGambarLayar = () => erDiagram($('er-diagram'), erDasar || [], erLebar());
+new ResizeObserver(() => { if (erDasar && $('er-diagram').parentNode.clientWidth && erLebar() !== $('er-diagram').width) requestAnimationFrame(erGambarLayar); }).observe($('er-diagram').parentNode);
 const erPilih = new Set(), erKunci = c => c.id || [c.donor, c.recip, c.pn, c.tanggal, c.posisi].join('|');
 function eksekutif() {
   const semua = erData(), isiTab = i => i ? semua.filter(c => kelompok(c) === i) : semua;
   const ada = new Set(semua.map(erKunci)); [...erPilih].forEach(k => { if (!ada.has(k)) erPilih.delete(k); });
   $('er-saklar').innerHTML = [['Semua data', 0], [BL, 1], ['Arah lain / belum diketahui', 2]].map(([n, i]) => '<button type="button" role="tab" data-i="' + i + '" aria-selected="' + (i === erArah) + '" class="' + (i === erArah ? 'on' : '') + '">' + n + ' (' + isiTab(i).length + ')</button>').join('');
   [...$('er-saklar').children].forEach(b => b.onclick = () => { erArah = +b.dataset.i; keadaan('er-tab').hal = 0; eksekutif(); });
-  grid('er-tab', isiTab(erArah), erKolom(), { sesudah: h => { erDasar = h; erDiagram($('er-diagram'), h); legendaPart('er-legenda', h, erBold);
+  grid('er-tab', isiTab(erArah), erKolom(), { sesudah: h => { erDasar = h; erGambarLayar(); legendaPart('er-legenda', h, erBold);
     $('er-legenda').insertAdjacentHTML('beforeend', ' · tanpa blok = P/N mirip, perlu dicek<br>Warna baris (status UMR): ' + ER_UMR.map(x => '<span class="tag" style="background:#' + x[1] + ';color:#1E293B">' + x[0] + '</span>').join(' ') + ' · putih = belum ada UMR');
     erCentang(h); } });
 }
