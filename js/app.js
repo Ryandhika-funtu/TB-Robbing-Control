@@ -130,7 +130,7 @@ function tampilValid() {
     '<table><thead><tr><th>Unggahan</th><th>Diperbarui</th><th>Keterangan</th></tr></thead><tbody>' +
     baris.filter(b => !b.j).map(b => '<tr><td><b>' + b.p + '</b></td>' + sel(b) + '<td>' + esc(b.ket || '-') + '</td></tr>').join('') + '</tbody></table>';
 }
-const MENU_DATA = ['beranda', 'komparasi', 'pesawat', 'monitor', 'kasus', 'tindak', 'umr', 'laporan'];
+const MENU_DATA = ['beranda', 'komparasi', 'pesawat', 'eksekutif', 'monitor', 'kasus', 'tindak', 'umr', 'laporan'];
 async function muat() {
   $('status').textContent = 'Membaca Google Sheets, mohon tunggu...';
   try {
@@ -169,7 +169,7 @@ function hitung() {
   umrHalaman();
   const lama = $('pw').value, donor = [...new Set([...proyek, ...hitungPer(kasus, c => Engine.reg(c.donor)).map(x => x[0])])].filter(Boolean).sort();
   $('pw').innerHTML = donor.map(d => '<option>' + esc(d) + '</option>').join(''); const awal = donor.includes(lama) ? lama : proyek[0]; if (awal) $('pw').value = awal;
-  komparasi(); beranda(); pesawat(); saring(); monitor(); tindak(); sampah(); ingatkanLf();
+  komparasi(); beranda(); pesawat(); eksekutif(); saring(); monitor(); tindak(); sampah(); ingatkanLf();
 }
 function isi(id, semua, nilai) {
   const lama = $(id).value, u = [...new Set(nilai.filter(Boolean))].sort();
@@ -803,7 +803,7 @@ $('tabir').onclick = tutupLaci;
 function lihat(v) {
   $('valid').hidden = !MENU_DATA.includes(v);
   menu = v; ingatkanLf();
-  ['beranda','komparasi','pesawat','monitor','kasus','tindak','umr','laporan','panduan','skrip','proyek','master','akun'].forEach(i => $(i).hidden = i !== v);
+  ['beranda','komparasi','pesawat','eksekutif','monitor','kasus','tindak','umr','laporan','panduan','skrip','proyek','master','akun'].forEach(i => $(i).hidden = i !== v);
   document.querySelectorAll('[data-v]').forEach(b => { b.classList.toggle('on', b.dataset.v === v); if (b.dataset.v === v) $('judul').textContent = b.textContent; });
   tutupLaci(); $('nav').classList.remove('buka'); document.querySelector('main').scrollTop = 0;
 }
@@ -1018,6 +1018,173 @@ function unduhTindak(bentuk) {
 }
 $('t-xlsx').onclick = () => unduhTindak('Excel'); $('t-pdf').onclick = () => unduhTindak('PDF');
 $('ekspor').onclick = () => hasilFilter('Excel'); $('ekspor-pdf').onclick = () => hasilFilter('PDF');
+
+// ---------- Executive Report: part pesawat Base yang belum terpenuhi (Base → Line dan arah lain) ----------
+// material robbing (yang dicetak tebal) dengan status ini dianggap sudah terpenuhi
+const ER_TUNTAS = /^\s*(dlvr|avail|preloaded|work done)|delivered/i;
+const erTuntas = st => ER_TUNTAS.test(st) && !/partial/i.test(st);
+// status order: kosong, atau "Open, ..." selain "Open, Part Avail"
+const erStatusOrder = s => { const t = String(s || '').trim(); return !t || /^(-|tanpa status)$/i.test(t) || /^open\b/i.test(t) && !/part\s*avail/i.test(t); };
+const erBold = c => itemKasus(c).filter(b => pnCocok(c, b.pn));
+function erLolos(c) {
+  const o = c.orders || [];
+  if (o.length && !o.some(x => erStatusOrder(x.status))) return false;
+  const bold = erBold(c);
+  return !bold.length || !bold.every(b => erTuntas(b.st));
+}
+const erData = () => semuaKasus.filter(c => kelompok(c) > 0 && proyek.includes(c.donor) && (c.arah !== 'Line → Line' || c.src[0] === 'Manual') && erLolos(c));
+const erHangar = c => [...new Set(proyekAktif(c.donor).map(p => String(p.hangar || '').trim()).filter(Boolean))].join(', ') || '-';
+const erSisip = (kolom, k) => { const i = kolom.findIndex(x => x[0] === 'Donor'); return [...kolom.slice(0, i), k, ...kolom.slice(i)]; };
+const erKolom = () => denganBanding(erSisip(KOLOM, ['Hangar', erHangar]), BANDING);
+// kondisi satu kasus = kondisi terburuk dari material robbing yang belum terpenuhi
+const ER_KONDISI = [['Tertahan (krusial)', '#dc2626'], ['Dalam proses', '#f59e0b'], ['Di GMF, belum ke produksi', '#2563eb'], ['Status belum jelas', '#64748b'], ['Material belum tercatat', '#8b5cf6'], ['Belum ada order', '#0f766e']];
+function erKondisi(c) {
+  if (!(c.orders || []).length) return 5;
+  const k = erBold(c).filter(b => !erTuntas(b.st)).map(b => kategori(b.st).k);
+  return !k.length ? 4 : k.includes('kritis') ? 0 : k.includes('proses') ? 1 : k.includes('gmf') ? 2 : 3;
+}
+const ER_UMUR = [['0-30 hari', 0, 30], ['31-90 hari', 31, 90], ['91-180 hari', 91, 180], ['> 180 hari', 181, 1e9]];
+
+/** Diagram ringkasan pada kanvas 2400 x 1200, dipakai di layar, PDF, dan Excel */
+function erDiagram(cv, list) {
+  cv.width = 2400; cv.height = 1200;
+  const x = cv.getContext('2d'), F = (u, b) => (b || 400) + ' ' + u + 'px "Segoe UI", Arial, sans-serif';
+  const kotak = (a, b, w, h, r, isi) => { x.beginPath(); x.roundRect(a, b, w, h, r); x.fillStyle = isi; x.fill(); };
+  const teks = (t, a, b, u, warna, tebal, rata) => { x.font = F(u, tebal); x.fillStyle = warna; x.textAlign = rata || 'left'; x.textBaseline = 'middle'; x.fillText(t, a, b); };
+  kotak(0, 0, 2400, 1200, 0, '#f4f7fb');
+  // kartu angka
+  [['Item belum terpenuhi', list.length, '#0b2a45'], ['Base → Line', list.filter(c => kelompok(c) === 1).length, WARNA[1]], ['Arah lain / belum diketahui', list.filter(c => kelompok(c) === 2).length, '#64748b'],
+    ['Tertahan (krusial)', list.filter(c => erKondisi(c) === 0).length, '#dc2626'], ['Belum ada order', list.filter(c => erKondisi(c) === 5).length, '#0f766e']].forEach(([j, n, w], i) => {
+    const a = 24 + i * 473; kotak(a, 24, 459, 160, 20, w); teks(j, a + 28, 66, 30, 'rgba(255,255,255,.85)', 600); teks(n.toLocaleString('id-ID'), a + 28, 134, 78, '#fff', 800);
+  });
+  // diagram alir: Hangar → pesawat donor → kondisi part
+  kotak(24, 208, 1620, 968, 20, '#fff'); teks('Aliran item: Hangar → Aircraft Donor → Kondisi part', 56, 252, 34, '#0b2a45', 700);
+  if (!list.length) { teks('Tidak ada data.', 834, 690, 34, '#64748b', 400, 'center'); }
+  else {
+    const hit = f => list.reduce((m, c) => m.set(f(c), (m.get(f(c)) || 0) + 1), new Map());
+    const hangar = [...hit(erHangar).keys()].sort(), donor = [...hit(c => c.donor).keys()].sort((a, b) => erHangar({ donor: a }).localeCompare(erHangar({ donor: b })) || a.localeCompare(b));
+    const kondisi = ER_KONDISI.map((k, i) => i).filter(i => list.some(c => erKondisi(c) === i));
+    const WH = ['#0b4a8b', '#00a651', '#7c3aed', '#ea580c'], warnaH = h => WH[hangar.indexOf(h) % WH.length];
+    const atas = 312, tinggi = 832, sela = 26, skala = (tinggi - sela * (Math.max(hangar.length, donor.length, kondisi.length) - 1)) / list.length;
+    const susun = (kunci, f) => { const n = hit(f), total = list.length * skala + sela * (kunci.length - 1); let y = atas + (tinggi - total) / 2;
+      return new Map(kunci.map(k => { const s = { y, h: (n.get(k) || 0) * skala, n: n.get(k) || 0, masuk: y, keluar: y }; y += s.h + sela; return [k, s]; })); };
+    const A = susun(hangar, erHangar), B = susun(donor, c => c.donor), C = susun(kondisi, erKondisi);
+    const pita = (dari, ke, x1, x2, n, warna) => { const h = n * skala, y1 = dari.keluar, y2 = ke.masuk, m = (x1 + x2) / 2; dari.keluar += h; ke.masuk += h;
+      x.beginPath(); x.moveTo(x1, y1); x.bezierCurveTo(m, y1, m, y2, x2, y2); x.lineTo(x2, y2 + h); x.bezierCurveTo(m, y2 + h, m, y1 + h, x1, y1 + h); x.closePath(); x.globalAlpha = .34; x.fillStyle = warna; x.fill(); x.globalAlpha = 1; };
+    donor.forEach(d => { const c = list.find(v => v.donor === d); pita(A.get(erHangar(c)), B.get(d), 296, 760, B.get(d).n, warnaH(erHangar(c))); });
+    donor.forEach(d => kondisi.forEach(k => { const n = list.filter(c => c.donor === d && erKondisi(c) === k).length; if (n) pita(B.get(d), C.get(k), 790, 1240, n, ER_KONDISI[k][1]); }));
+    const simpul = (s, a, warna, judul, kanan) => { kotak(a, s.y, 30, Math.max(3, s.h), 6, warna); const t = s.y + s.h / 2, tx = kanan ? a + 46 : a - 16, rata = kanan ? 'left' : 'right';
+      teks(judul, tx, t - 16, 28, '#14243a', 700, rata); teks(s.n + ' item (' + Math.round(s.n / list.length * 100) + '%)', tx, t + 18, 24, '#64748b', 400, rata); };
+    hangar.forEach(h => simpul(A.get(h), 266, warnaH(h), h));
+    donor.forEach(d => simpul(B.get(d), 760, '#0b2a45', d, true));
+    kondisi.forEach(k => simpul(C.get(k), 1240, ER_KONDISI[k][1], ER_KONDISI[k][0], true));
+  }
+  // umur kasus dan pengambil terbanyak
+  const batang = (judul, a, b, baris, warna) => { kotak(a, b, 708, 472, 20, '#fff'); teks(judul, a + 32, b + 44, 34, '#0b2a45', 700); const maks = Math.max(1, ...baris.map(r => r[1]));
+    baris.forEach(([k, n], i) => { const y = b + 108 + i * 70; teks(k, a + 32, y, 27, '#14243a', 600); kotak(a + 230, y - 18, 370, 36, 10, '#eef2f7'); if (n) kotak(a + 230, y - 18, Math.max(12, n / maks * 370), 36, 10, warna[i % warna.length]); teks(String(n), a + 676, y, 30, '#14243a', 800, 'right'); }); };
+  const umurnya = ER_UMUR.map(([j, a, b]) => [j, list.filter(c => umur(c) !== null && umur(c) >= a && umur(c) <= b).length]), tanpa = list.filter(c => umur(c) === null).length;
+  batang('Umur item', 1668, 208, tanpa ? [...umurnya, ['Tanpa tanggal', tanpa]] : umurnya, ['#22c55e', '#eab308', '#f97316', '#dc2626', '#94a3b8']);
+  batang('5 penerima terbanyak', 1668, 704, hitungPer(list, c => c.recip).slice(0, 5).map(([k, v]) => [k, jml(v)]), ['#0b4a8b']);
+}
+
+let erArah = 0, erDasar = null;
+const erPilih = new Set(), erKunci = c => c.id || [c.donor, c.recip, c.pn, c.tanggal, c.posisi].join('|');
+function eksekutif() {
+  const semua = erData(), isiTab = i => i ? semua.filter(c => kelompok(c) === i) : semua;
+  const ada = new Set(semua.map(erKunci)); [...erPilih].forEach(k => { if (!ada.has(k)) erPilih.delete(k); });
+  $('er-saklar').innerHTML = [['Semua data', 0], [BL, 1], ['Arah lain / belum diketahui', 2]].map(([n, i]) => '<button type="button" role="tab" data-i="' + i + '" aria-selected="' + (i === erArah) + '" class="' + (i === erArah ? 'on' : '') + '">' + n + ' (' + isiTab(i).length + ')</button>').join('');
+  [...$('er-saklar').children].forEach(b => b.onclick = () => { erArah = +b.dataset.i; keadaan('er-tab').hal = 0; eksekutif(); });
+  grid('er-tab', isiTab(erArah), erKolom(), { sesudah: h => { erDasar = h; erDiagram($('er-diagram'), h); legendaPart('er-legenda', h); erCentang(h); } });
+}
+// kolom centang untuk memilih baris yang akan diunduh
+function erCentang(hasil) {
+  const g = keadaan('er-tab'), per = g.per || hasil.length || 1, hal = hasil.slice(g.hal * per, g.hal * per + per), el = $('er-tab');
+  const kotak = (aktif, label) => '<input type="checkbox" aria-label="' + label + '"' + (aktif ? ' checked' : '') + '>';
+  const info = () => $('er-terpilih').textContent = erPilih.size ? erPilih.size + ' baris dipilih' : '';
+  const th = document.createElement('th'); th.className = 'er-cek'; th.innerHTML = kotak(hasil.length && hasil.every(c => erPilih.has(erKunci(c))), 'Pilih semua baris tersaring');
+  el.querySelector('thead tr').prepend(th);
+  th.firstChild.onchange = e => { hasil.forEach(c => e.target.checked ? erPilih.add(erKunci(c)) : erPilih.delete(erKunci(c))); eksekutif(); };
+  el.querySelectorAll('tbody tr').forEach((tr, i) => {
+    const td = document.createElement('td'); td.className = 'er-cek'; td.innerHTML = kotak(erPilih.has(erKunci(hal[i])), 'Pilih baris'); tr.prepend(td);
+    td.onclick = e => e.stopPropagation();
+    td.firstChild.onchange = e => { e.target.checked ? erPilih.add(erKunci(hal[i])) : erPilih.delete(erKunci(hal[i])); info(); };
+  });
+  info();
+}
+ULANG['er-tab'] = ulangGrid('er-tab');
+
+function erPilihData(bentuk) {
+  const semua = erData(), saring = erDasar || [], pilih = semua.filter(c => erPilih.has(erKunci(c)));
+  return new Promise(selesai => {
+    const el = $('modal'), opsi = [['Semua data', semua], ['Data tampil (tab dan filter)', saring], ['Baris yang dicentang', pilih]], awal = pilih.length ? 2 : saring.length < semua.length ? 1 : 0;
+    el.innerHTML = '<form novalidate><h3>Unduh ' + bentuk + '</h3>' + opsi.map(([n, l], i) => '<label class="cek"><input type="radio" name="er-data" value="' + i + '"' + (i === awal ? ' checked' : '') + (l.length ? '' : ' disabled') + '> ' + n + ' (' + l.length + ')</label>').join('') +
+      '<div class="aksi"><button type="button" id="m-batal">Batal</button><button type="submit" class="utama">Unduh</button></div></form>';
+    el.hidden = false;
+    const tutup = v => { el.hidden = true; el.innerHTML = ''; selesai(v); };
+    $('m-batal').onclick = () => tutup(null);
+    el.querySelector('form').onsubmit = e => { e.preventDefault(); const r = el.querySelector('input[name=er-data]:checked'); if (r) tutup([opsi[r.value][0], opsi[r.value][1]]); };
+  });
+}
+function erNamaBerkas(list) {
+  const unik = f => [...new Set(list.map(f).filter(x => x && x !== '-'))].sort().join('+');
+  const w = new Date().toLocaleString('sv').slice(0, 16);
+  return ['Executive Report', 'Donor ' + (unik(c => c.donor) || '-'), unik(erHangar).replace(/, /g, '+') || 'Tanpa Hangar', tgl(w.slice(0, 10)), w.slice(11).replace(':', '.')].join('_').replace(/[\\/:*?"<>|]/g, '-').replace(/ /g, '-');
+}
+async function erExcel(judul, ket, list, gambar, nama) {
+  const b = tabelBanding('Data', list, erSisip(RINCI, ['Hangar', erHangar, 12]));
+  b.isi = b.isi.map(r => r.map(v => bulanTeks(tgl(v))));
+  const wb = new ExcelJS.Workbook(), garis = { style: 'thin', color: { argb: 'FFCBD5E1' } };
+  const kepala = (ws, sub) => { ws.getCell('A1').value = judul + ' | ' + sub; ws.getCell('A1').font = { bold: true, size: 14, color: { argb: 'FF0B2A45' } }; ws.getCell('A2').value = ket; ws.getCell('A2').font = { italic: true, color: { argb: 'FF64748B' } }; };
+  const halaman = { orientation: 'landscape', paperSize: 8, fitToPage: true, fitToWidth: 1 };
+  const d = wb.addWorksheet('Diagram', { pageSetup: { ...halaman, fitToHeight: 1 }, views: [{ showGridLines: false }] });
+  kepala(d, 'Diagram'); d.addImage(wb.addImage({ base64: gambar, extension: 'png' }), { tl: { col: 0, row: 3 }, ext: { width: 1400, height: 700 } });
+  const ws = wb.addWorksheet('Data', { views: [{ state: 'frozen', ySplit: 4 }], pageSetup: { ...halaman, fitToHeight: 0, printTitlesRow: '4:4' }, headerFooter: { oddFooter: '&RHalaman &P dari &N' } });
+  ws.columns = b.lebar.map(width => ({ width })); kepala(ws, 'Data');
+  [b.kepala, ...b.isi].forEach((r, i) => {
+    const row = ws.getRow(4 + i); row.values = r;
+    for (let k = 1; k <= b.kepala.length; k++) {
+      const x = row.getCell(k);
+      x.border = { top: garis, bottom: garis, left: garis, right: garis }; x.alignment = { vertical: 'top', wrapText: true };
+      const s = !i ? { fg: 'FFFFFF', bg: '0B2A45', tebal: true } : b.gaya(i - 1, k - 1);
+      if (s) { x.font = { bold: s.tebal, color: { argb: 'FF' + s.fg } }; if (s.bg) x.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + s.bg } }; }
+    }
+  });
+  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + b.isi.length, column: b.kepala.length } };
+  unduh(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nama + '.xlsx');
+}
+// kolom PDF dibatasi agar tetap terbaca di A3 lanskap; Excel memuat semua kolom
+const ER_PDF = [['Tanggal', 17], ['Arah', 17], ['Hangar', 17], ['Donor', 15], ['Penerima', 16], ['P/N', 24], ['Nama part', 30], ['Order JC / MDR', 24], ['Uraian order', 50], ['Status order', 22], ['P/N material (MRM)', 28], ['Status material (MRM)', 36], ['No. PO (MRM)', 20], ['No. RMS', 18], ['UMR', 20], ['Status UMR', 18]];
+function erPdf(judul, ket, list, gambar, nama) {
+  const b = tabelBanding('Data', list, erSisip(RINCI, ['Hangar', erHangar, 12]));
+  const ix = ER_PDF.map(k => b.kepala.indexOf(k[0])), total = ER_PDF.reduce((a, k) => a + k[1], 0);
+  const doc = new jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3' });
+  doc.addImage(gambar, 'PNG', 10, 21, 400, 200, undefined, 'FAST');
+  doc.autoTable({ startY: 226, showHead: 'everyPage', rowPageBreak: 'avoid', head: [ER_PDF.map(k => k[0])],
+    body: b.isi.map((r, i) => ix.map(k => b.kosongPdf(i, k) ? '' : latin(bulanTeks(tgl(r[k]))))),
+    margin: { left: 10, right: 10, top: 21, bottom: 12 }, styles: { fontSize: 7, cellPadding: 1.3, overflow: 'linebreak', lineColor: [203, 213, 225], lineWidth: .1 }, headStyles: { fillColor: [11, 74, 139] },
+    columnStyles: Object.fromEntries(ER_PDF.map((k, i) => [i, { cellWidth: k[1] / total * 400 }])),
+    didParseCell: d => { const s = d.section === 'body' && b.gaya(d.row.index, ix[d.column.index]); if (s) Object.assign(d.cell.styles, { textColor: '#' + s.fg, fontStyle: s.tebal ? 'bold' : 'normal' }, s.bg ? { fillColor: '#' + s.bg } : {}); } });
+  const hal = doc.getNumberOfPages();
+  for (let i = 1; i <= hal; i++) {
+    doc.setPage(i); doc.setFillColor(11, 42, 69); doc.rect(0, 0, 420, 16, 'F');
+    doc.setTextColor(255); doc.setFontSize(14); doc.text(latin(judul), 10, 10); doc.setFontSize(8); doc.text(latin(ket), 410, 10, { align: 'right' });
+    doc.setTextColor(100); doc.text('Halaman ' + i + ' dari ' + hal, 410, 291, { align: 'right' });
+  }
+  doc.save(nama + '.pdf');
+}
+async function erUnduh(bentuk) {
+  const pilihan = await erPilihData(bentuk);
+  if (!pilihan) return;
+  const [cakupan, l] = pilihan, list = urutkan('er-tab', l, erKolom().map(k => k[1]));
+  toast('Menyusun ' + bentuk + '...');
+  try {
+    const cv = document.createElement('canvas'); erDiagram(cv, list);
+    const gambar = cv.toDataURL('image/png'), ket = cakupan + ': ' + list.length + ' item | dibuat ' + stempel(), judul = 'Executive Report - Robbing Control';
+    bentuk === 'Excel' ? await erExcel(judul, ket, list, gambar, erNamaBerkas(list)) : erPdf(judul, ket, list, gambar, erNamaBerkas(list));
+    toast(bentuk + ' selesai diunduh.');
+  } catch (e) { toast('Gagal menyusun laporan: ' + e.message, true); }
+}
+$('er-xlsx').onclick = () => erUnduh('Excel'); $('er-pdf').onclick = () => erUnduh('PDF');
 
 // ---------- Unggah ----------
 const catat = t => { const li = document.createElement('li'); li.textContent = t; $('log').prepend(li); };
