@@ -1158,17 +1158,17 @@ function erRingkas(list) {
   return { isi, total: ['', 'TOTAL', baris.filter(b => b.k).length + ' P/N', ...[3, 4, 5, 6].map(i => isi.reduce((a, r) => a + r[i], 0)), '', ''] };
 }
 // kondisi satu kasus = kondisi terburuk dari material robbing yang belum terpenuhi
-const ER_KONDISI = { 'MATERIAL NOT RECORDED': '#8a7ca8', 'NO ORDER YET': '#4f7f78' };
+const ER_KONDISI = { 'MATERIAL NOT RECORDED': '#8a7ca8', 'NO ORDER NUMBER YET': '#4f7f78' };
 const ER_WARNA_MRM = { kritis: '#b4534b', proses: '#c29447', kirim: '#4f74a8' };
 const erWarnaKondisi = k => ER_KONDISI[k] || ER_WARNA_MRM[kategori(k).k] || '#8793a3';
 // status material terburuk yang belum terpenuhi (NIL STOCK, lalu repair, lalu shipment, lalu lainnya)
 function erKondisi(c) {
-  if (!(c.orders || []).length) return 'NO ORDER YET';
+  if (!(c.orders || []).length) return 'NO ORDER NUMBER YET';
   const sisa = erBold(c).filter(b => !erTuntas(b.st));
   if (!sisa.length) return 'MATERIAL NOT RECORDED';
   return namaMrm(sisa.sort((a, b) => KATEGORI.indexOf(kategori(a.st)) - KATEGORI.indexOf(kategori(b.st)))[0].st);
 }
-const erUrutKondisi = k => k === 'MATERIAL NOT RECORDED' ? 8 : k === 'NO ORDER YET' ? 9 : KATEGORI.indexOf(kategori(k));
+const erUrutKondisi = k => k === 'MATERIAL NOT RECORDED' ? 8 : k === 'NO ORDER NUMBER YET' ? 9 : KATEGORI.indexOf(kategori(k));
 const ER_WARNA_UMR = ['#b4534b', '#d9822b', '#c9a227', '#4a7fc1', '#4f9a6a', '#94a3b8'];
 const namaUmr = c => String(c.umrStatus || '').trim() || 'No status';
 // [status, jumlah, warna, warna baris], diurutkan menurut kelompok warna lalu jumlah
@@ -1325,23 +1325,6 @@ function erLegenda(list) {
     catatan: 'Colour block with bold text = P/N matches the robbed part; no block = similar P/N, please check.'
   };
 }
-/** Legend di PDF: judul diikuti kotak berwarna, pindah baris bila penuh. Mengembalikan jumlah baris; y null = hanya menghitung */
-function erLegendaPdf(doc, y, judul, isi) {
-  const rgb = h => h.match(/../g).map(n => parseInt(n, 16));
-  doc.setFontSize(7); doc.setFont(undefined, 'normal');
-  if (y != null) { doc.setTextColor(71, 85, 105); doc.text(judul, 10, y); }
-  let x = 44, baris = 0;
-  isi.forEach(k => {
-    const t = latin(k.teks), w = doc.getTextWidth(t) + 4;
-    if (x + w > 390 && x > 44) { x = 44; baris++; }
-    if (y != null) {
-      doc.setFillColor(...rgb(k.bg)); doc.setDrawColor(203, 213, 225); doc.setLineWidth(.1); doc.rect(x, y + baris * 5 - 3.2, w, 4.4, 'FD');
-      doc.setTextColor(...rgb(k.fg)); doc.text(t, x + 2, y + baris * 5);
-    }
-    x += w + 2;
-  });
-  return baris + 1;
-}
 async function erExcel(judul, ket, list, gambar, nama) {
   const wb = new ExcelJS.Workbook(), garis = { style: 'thin', color: { argb: 'FFCBD5E1' } };
   const kepala = (ws, sub) => { ws.getCell('A1').value = judul + ' | ' + sub; ws.getCell('A1').font = { bold: true, size: 14, color: { argb: 'FF0B2A45' } }; ws.getCell('A2').value = ket; ws.getCell('A2').font = { italic: true, color: { argb: 'FF64748B' } }; };
@@ -1402,20 +1385,16 @@ function erPdf(judul, ket, list, gambar, nama) {
   const lg = erLegenda(list), beda = list.filter(c => cekPn(c) === BEDA_PN).length;
   doc.addImage(dua.url, 'PNG', 10, 282 - tBar, 400, tBar, undefined, 'FAST');
   doc.setFontSize(7); doc.setTextColor(71, 85, 105); doc.text(lg.catatan + (beda ? ' ' + beda + ' parts have a different P/N.' : ''), 14, 287);
-  const lgMrm = indikatorMrm(list.flatMap(erBold)).map(([t, , w]) => ({ teks: t, bg: tipis(w), fg: w }));
-  const lgUmr = lg.umr.map(k => ({ ...k, teks: k.teks.replace(/: \d+$/, '') }));
-  const bMrm = erLegendaPdf(doc, null, '', lgMrm), bUmr = erLegendaPdf(doc, null, '', lgUmr), bBeda = lg.beda.length ? 1 : 0, kaki = 12 + (bMrm + bUmr + bBeda - 2) * 5;
   erPerDonor(list).forEach(g => {
     const b = erTabel(g.list); doc.addPage();
     bagian.push([doc.getNumberOfPages(), 'Aircraft Donor: ' + g.donor + ' (' + g.hangar + ') - ' + g.list.length + ' items']);
     doc.autoTable({ startY: 21, showHead: 'everyPage', rowPageBreak: 'avoid', head: [ER_PDF.map(k => k[0])],
       body: b.isi.map((r, i) => ix.map(k => b.kosongPdf(i, k) ? '' : latin(bulanTeks(tgl(r[k]))))),
-      margin: { left: 10, right: 10, top: 21, bottom: kaki }, styles: { fontSize: 7, cellPadding: 1.3, overflow: 'linebreak', lineColor: [203, 213, 225], lineWidth: .1 }, headStyles: { fillColor: [11, 74, 139] },
+      margin: { left: 10, right: 10, top: 21, bottom: 12 }, styles: { fontSize: 7, cellPadding: 1.3, overflow: 'linebreak', lineColor: [203, 213, 225], lineWidth: .1 }, headStyles: { fillColor: [11, 74, 139] },
       columnStyles: Object.fromEntries(ER_PDF.map((k, i) => [i, { cellWidth: k[1] / total * 400, halign: erAngka(k[0]) ? 'center' : 'left' }])),
       didParseCell: d => { if (erAngka(ER_PDF[d.column.index][0])) d.cell.styles.halign = 'center';
         const s = d.section === 'body' && b.gaya(d.row.index, ix[d.column.index]); if (s) Object.assign(d.cell.styles, { textColor: '#' + s.fg, fontStyle: s.tebal ? 'bold' : 'normal' }, s.bg ? { fillColor: '#' + s.bg } : {}); } });
   });
-  const halData = doc.getNumberOfPages();
   const r = erRingkas(list), lebarR = ER_RINGKAS.reduce((a, k) => a + k[1], 0);
   const bar = erBar(r);
   doc.addPage();
@@ -1436,8 +1415,6 @@ function erPdf(judul, ket, list, gambar, nama) {
     doc.setTextColor(255); doc.setFontSize(14); doc.text(latin(judul), 10, 10);
     const kini = bagian.filter(x => x[0] <= i).pop(); if (kini) { doc.setFontSize(11); doc.text(latin(kini[1]), 210, 10, { align: 'center' }); } doc.setFontSize(8); doc.text(latin(ket), 410, 10, { align: 'right' });
     doc.setTextColor(100); doc.text('Page ' + i + ' of ' + hal, 410, 295, { align: 'right' });
-    // halaman data: legend di kaki halaman
-    if (i > 1 && i <= halData) { const atas = 294.5 - (bMrm + bUmr + bBeda - 1) * 5 - .5; erLegendaPdf(doc, atas, 'Material status (MRM)', lgMrm); erLegendaPdf(doc, atas + bMrm * 5 + .5, 'Row colour (UMR)', lgUmr); if (bBeda) erLegendaPdf(doc, atas + (bMrm + bUmr) * 5 + .5, 'P/N check', lg.beda); }
   }
   doc.save(nama + '.pdf');
 }
