@@ -180,3 +180,15 @@ tbody td.berpita .pita.kritis.cocok{background:rgba(200,30,30,.18);color:#c81e1e
 .pita.gabung+.pita.gabung{margin-top:4px}
 .lg-contoh{background:rgba(71,85,105,.18);color:#475569}
 .order-sel{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}.order-sel .tag{margin:0}
+/* legend: chip sejajar dalam kolom yang sama lebar dan bisa diklik */
+.lg-baris>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px}
+.lg-bar{grid-column:1/-1}
+button.lg-chip{display:flex;justify-content:flex-start;width:100%;min-width:0;background:#fff;color:var(--ink);font-family:inherit;cursor:pointer}
+button.lg-chip:hover{border-color:var(--navy)}
+button.lg-chip i{flex:none}
+button.lg-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.lg-chip b{margin-left:auto}
+button.lg-chip.beda{color:#6d28d9;background:#f5f3ff;border-color:#ddd6fe}
+button.lg-chip.on{border-color:var(--navy);box-shadow:0 0 0 2px var(--navy);background:var(--navy-s)}
+.lg-bar span[data-lg]{cursor:pointer}
+.lg-reset{padding:6px 14px;text-align:right}
