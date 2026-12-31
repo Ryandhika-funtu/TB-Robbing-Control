@@ -1235,19 +1235,30 @@ function erDiagram(cv, list, lebar = 2400) {
     const hangar = [...hit(erHangar).keys()].sort(), donor = [...hit(c => c.donor).keys()].sort((a, b) => erHangar({ donor: a }).localeCompare(erHangar({ donor: b })) || a.localeCompare(b));
     const kondisi = [...new Set(list.map(erKondisi))].sort((a, b) => erUrutKondisi(a) - erUrutKondisi(b) || a.localeCompare(b));
     const WH = ['#4a6d94', '#5e8c7d', '#7d739b', '#a57b5b'], warnaH = h => WH[hangar.indexOf(h) % WH.length];
-    const atas = 272, tinggi = 872, sela = 44, skala = (tinggi - sela * (Math.max(hangar.length, donor.length, kondisi.length) - 1)) / list.length;
+    const atas = 264, tinggi = 892, sela = 44, selaK = 6, slot = Math.min(46, (tinggi - selaK * (kondisi.length - 1)) / kondisi.length);
+    // tiap status di kolom kanan punya jatah tinggi sendiri supaya labelnya tidak bertumpuk
+    const jmlK = kondisi.map(k => list.filter(c => erKondisi(c) === k).length);
+    let skala = (tinggi - sela * (Math.max(hangar.length, donor.length) - 1)) / list.length;
+    const tinggiK = () => jmlK.reduce((a, n) => a + Math.max(slot, n * skala), 0) + selaK * (kondisi.length - 1);
+    while (tinggiK() > tinggi + .5 && skala > .001) skala *= .98;
     const susun = (kunci, f) => { const n = hit(f), total = list.length * skala + sela * (kunci.length - 1); let y = atas + (tinggi - total) / 2;
       return new Map(kunci.map(k => { const s = { y, h: (n.get(k) || 0) * skala, n: n.get(k) || 0, masuk: y, keluar: y }; y += s.h + sela; return [k, s]; })); };
-    const A = susun(hangar, erHangar), B = susun(donor, c => c.donor), C = susun(kondisi, erKondisi);
+    const A = susun(hangar, erHangar), B = susun(donor, c => c.donor);
+    let yK = atas + (tinggi - tinggiK()) / 2;
+    const C = new Map(kondisi.map((k, i) => { const h = jmlK[i] * skala, ruang = Math.max(slot, h), y = yK + (ruang - h) / 2; yK += ruang + selaK; return [k, { y, h, n: jmlK[i], masuk: y, keluar: y }]; }));
     const pita = (dari, ke, x1, x2, n, warna) => { const h = n * skala, y1 = dari.keluar, y2 = ke.masuk, m = (x1 + x2) / 2; dari.keluar += h; ke.masuk += h;
       x.beginPath(); x.moveTo(x1, y1); x.bezierCurveTo(m, y1, m, y2, x2, y2); x.lineTo(x2, y2 + h); x.bezierCurveTo(m, y2 + h, m, y1 + h, x1, y1 + h); x.closePath(); x.globalAlpha = .22; x.fillStyle = warna; x.fill(); x.globalAlpha = 1; };
     donor.forEach(d => { const c = list.find(v => v.donor === d); pita(A.get(erHangar(c)), B.get(d), 268, 760 + dx / 2, B.get(d).n, warnaH(erHangar(c))); });
-    donor.forEach(d => kondisi.forEach(k => { const n = list.filter(c => c.donor === d && erKondisi(c) === k).length; if (n) pita(B.get(d), C.get(k), 778 + dx / 2, 1260 + dx, n, erWarnaKondisi(k)); }));
+    donor.forEach(d => kondisi.forEach(k => { const n = list.filter(c => c.donor === d && erKondisi(c) === k).length; if (n) pita(B.get(d), C.get(k), 778 + dx / 2, 1050 + dx, n, erWarnaKondisi(k)); }));
     const simpul = (s, a, warna, judul, kanan) => { kotak(a, s.y, 18, Math.max(3, s.h), 4, warna); const t = s.y + s.h / 2, tx = kanan ? a + 32 : a - 14, rata = kanan ? 'left' : 'right';
       teks(judul, tx, t - 14, 25, INK, 600, rata); teks(s.n + ' items (' + Math.round(s.n / list.length * 100) + '%)', tx, t + 17, 22, ABU, 400, rata); };
     hangar.forEach(h => simpul(A.get(h), 250, warnaH(h), h));
-    donor.forEach(d => simpul(B.get(d), 760 + dx / 2, '#475569', d, true));
-    kondisi.forEach(k => simpul(C.get(k), 1260 + dx, erWarnaKondisi(k), k, true));
+    donor.forEach(d => simpul(B.get(d), 760 + dx / 2, '#475569', d));
+    kondisi.forEach(k => { const s = C.get(k), t = s.y + s.h / 2, a = 1050 + dx, ket = s.n + ' (' + Math.round(s.n / list.length * 100) + '%)';
+      kotak(a, t - Math.max(3, s.h) / 2, 18, Math.max(3, s.h), 4, erWarnaKondisi(k));
+      x.font = F(22, 400); const lKet = x.measureText(ket).width;
+      let nama = k; x.font = F(22, 600); while (x.measureText(nama).width > 1612 + dx - (a + 32) - lKet - 14 && nama.length > 8) nama = nama.slice(0, -2).trimEnd() + '…';
+      teks(nama, a + 32, t, 22, INK, 600); x.font = F(22, 600); teks(ket, a + 32 + x.measureText(nama).width + 14, t, 22, ABU, 400); });
   }
   // status UMR ditampilkan apa adanya dari portal; warna batang mengikuti warna baris tabel
   const status = hitungPer(ada, c => String(c.umrStatus || '').trim() || 'No status').map(([k, v]) => [k, jml(v), ER_WARNA_UMR[ER_UMR.findIndex(u => u[2].test(k === 'No status' ? '' : k))]]);
