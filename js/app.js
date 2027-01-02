@@ -1602,6 +1602,22 @@ async function formAkun(a) {
     { k: 'sandi', label: baru ? 'Password (at least 8 characters)' : 'New password (leave empty to keep)', tipe: 'password' }], kirim: v => call('simpanAkun', sesi.token, v, baru) })) { await muatAkun(); toast('Account saved.'); }
 }
 $('a-tambah').onclick = () => formAkun(null);
+// ---------- Sembunyikan / tampilkan grafik, pilihan diingat per halaman ----------
+document.querySelectorAll('[data-grafik]').forEach(b => {
+  const k = b.dataset.grafik, atur = sembunyi => {
+    $('grafik-' + k).hidden = sembunyi;
+    b.classList.toggle('tertutup', sembunyi); b.setAttribute('aria-expanded', !sembunyi);
+    b.querySelector('span').textContent = sembunyi ? 'Show charts' : 'Hide charts';
+  };
+  let awal = false;
+  try { awal = localStorage.getItem('rt-grafik-' + k) === '1'; } catch (e) { /* abaikan */ }
+  atur(awal);
+  b.onclick = () => {
+    const sembunyi = !$('grafik-' + k).hidden;
+    atur(sembunyi);
+    try { localStorage.setItem('rt-grafik-' + k, sembunyi ? '1' : ''); } catch (e) { /* abaikan */ }
+  };
+});
 document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => lihat(b.dataset.v));
 ['f-arah','f-donor','f-recip','f-gap','f-tipe','f-bulan'].forEach(i => $(i).onchange = saring);
 $('f-cari').oninput = saring; $('reset').onclick = () => buka({});
