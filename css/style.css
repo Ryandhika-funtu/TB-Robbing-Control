@@ -192,3 +192,13 @@ button.lg-chip.beda{color:#6d28d9;background:#f5f3ff;border-color:#ddd6fe}
 button.lg-chip.on{border-color:var(--navy);box-shadow:0 0 0 2px var(--navy);background:var(--navy-s)}
 .lg-bar span[data-lg]{cursor:pointer}
 .lg-reset{padding:6px 14px;text-align:right}
+
+/* Layar masuk */
+body.terkunci .app{display:none}
+#gerbang{position:fixed;inset:0;z-index:15;overflow:auto;display:grid;place-items:center;padding:20px;background:linear-gradient(160deg,var(--navy),var(--navy-d))}
+#gerbang form{width:min(380px,100%);background:#fff;border-radius:18px;padding:28px 26px;box-shadow:0 24px 60px rgba(0,0,0,.28);text-align:center}
+#gerbang img{height:46px;max-width:100%}#gerbang h1{font-size:20px;margin:14px 0 2px}#gerbang p{color:var(--muted);margin:0 0 18px}
+#gerbang .isian{text-align:left}#gerbang input{display:block;width:100%;margin-top:4px}
+#g-galat{color:var(--merah);font-weight:600;min-height:20px;margin-bottom:8px}
+#g-ok{width:100%;justify-content:center;padding:10px}#gerbang .m-tautan{margin:16px 0 0}
+#g-daftar{border:0;background:none;padding:0;color:var(--navy);font-weight:600;text-decoration:underline;box-shadow:none}

@@ -56,7 +56,11 @@ const call = (fn, ...a) => new Promise((ok, no) => {
   if (window.google && google.script) return void google.script.run.withSuccessHandler(x => { usai(); ok(x); }).withFailureHandler(e => { usai(); no(e); })[fn](...a);
   // Di GitHub Pages: panggil Apps Script lewat HTTP
   fetch(API, { method: 'POST', body: JSON.stringify({ fn, a }) }).then(r => r.json())
-    .then(r => { usai(); r.galat ? no(new Error(r.galat)) : ok(r.hasil); }, () => { usai(); no(new Error('The server cannot be reached. Check your connection and try again.')); });
+    .then(r => {
+      usai();
+      if (r.galat && sesi && /^Session expired/.test(r.galat)) return void akhiriSesi(r.galat);
+      r.galat ? no(new Error(r.galat)) : ok(r.hasil);
+    }, () => { usai(); no(new Error('The server cannot be reached. Check your connection and try again.')); });
 });
 // ---------- Dialog dan notifikasi sendiri (tanpa pop up bawaan browser) ----------
 let waktuToast;
@@ -90,7 +94,7 @@ function dialog({ judul, pesan = '', isian = [], ok = 'Save', bahaya = false, ki
 const KOL = { RMS: ['Created On','Donor Order','Recipient Order','Proposal Number','Donor A/C','Recipient A/C','Status','Donor P/N Descr.','Donor P/N','Donor S/N','Recipient P/N','Recipient S/N','Station Donor','Station Recipient','Status Dokumen'],
   MDR: [], UMR: Engine.UMR_COLS, WA: Engine.WA_COLS };
 const KUNCI = { RMS: 'Proposal Number', UMR: 'id', WA: 'Message ID', DONOR: 'Tanggal Request', B2B: 'Part Number' };
-let data = {}, cfg = { ...Engine.DEF }, kasus = [], dihapus = [], tampil = [], hal = 0, kode = '', proyek = [], sesi = null, semuaKasus = [], projek = [], idTampil = [], adaAkun = true;
+let data = {}, cfg = { ...Engine.DEF }, kasus = [], dihapus = [], tampil = [], hal = 0, kode = '', proyek = [], sesi = null, semuaKasus = [], projek = [], idTampil = [];
 const BB = 'Base → Base', BL = 'Base → Line';
 const kelompok = c => c.arah === BB ? 0 : c.arah === BL ? 1 : 2;
 const WARNA = ['#2563eb', '#ea580c', '#94a3b8'], NAMA_K = [BB, BL, 'Other'];
@@ -134,9 +138,9 @@ const MENU_DATA = ['beranda', 'komparasi', 'pesawat', 'eksekutif', 'monitor', 'k
 async function muat() {
   $('status').textContent = 'Reading Google Sheets, please wait...';
   try {
-    const d = await call('getData');
+    const d = await call('getData', sesi.token);
     data = { rms: [], umr: [], mdr: d.mdr, orderSemua: d.orderSemua || [], wa: [], donor: [], b2b: [], edit: d.edit };
-    cfg = { ...Engine.DEF, ...d.cfg }; projek = d.projek; idTampil = d.tampil; adaAkun = d.adaAkun;
+    cfg = { ...Engine.DEF, ...d.cfg }; projek = d.projek; idTampil = d.tampil; 
     const dipilih = projek.filter(p => idTampil.includes(p.id));
     proyek = [...new Set(projek.length ? dipilih.map(p => p.reg) : ['PK-GIG', 'PK-GII', 'PK-GPM', 'PK-GPZ', ...String(cfg.pesawatBase || '').split(',')].map(x => Engine.reg(x)).filter(Boolean))];
     cfg.pesawatBase = [...proyek, cfg.pesawatBase].join(',');
@@ -343,12 +347,16 @@ const lfMs = reg => cfg.lf && cfg.lf[reg] ? +Engine.tgl(cfg.lf[reg]) : 0;
 const lfTeks = reg => !proyekAktif(reg).length ? '-' : cfg.lf && cfg.lf[reg] ? tgl(cfg.lf[reg]) : 'Not filled in';
 const lfKurang = () => [...new Set(projek.filter(p => idTampil.includes(p.id)).map(p => p.reg))].filter(r => !(cfg.lf && cfg.lf[r]));
 let menu = 'beranda';
+const PERAN = [['viewer', 'Viewer (view only)'], ['editor', 'Editor'], ['admin', 'Admin']];
+const namaPeran = p => p === 'admin' ? 'Admin' : p === 'editor' ? 'Editor' : 'Viewer';
+const bisaUbah = () => !!sesi && (sesi.peran === 'admin' || sesi.peran === 'editor');
+const bisaAdmin = () => !!sesi && sesi.peran === 'admin';
 function ingatkanLf() {
   const k = lfKurang(), el = $('lf-warn');
   el.hidden = !k.length || ['panduan', 'skrip', 'akun', 'master'].includes(menu);
   if (el.hidden) return;
   el.innerHTML = '<div><b>Last Flight Date not filled in: ' + esc(k.join(', ')) + '</b><small>The robbing date fit for this aircraft cannot be confirmed yet, and the Base or Line direction is still estimated from the Start Date.' +
-    (sesi ? '' : ' Please ask an admin to fill it in.') + '</small></div>' + (sesi && menu !== 'proyek' ? '<button type="button">Fill in now</button>' : '');
+    (bisaAdmin() ? '' : ' Please ask an admin to fill it in.') + '</small></div>' + (bisaAdmin() && menu !== 'proyek' ? '<button type="button">Fill in now</button>' : '');
   if (el.querySelector('button')) el.querySelector('button').onclick = () => lihat('proyek');
 }
 /** Posisi tanggal kasus terhadap masa grounded pesawat donor: sejak Last Flight Date sampai RTS */
@@ -803,14 +811,14 @@ $('m-salin').onclick = async () => {
 };
 $('m-xlsx').onclick = () => unduhMonitor('Excel'); $('m-pdf').onclick = () => unduhMonitor('PDF');
 function sampah() {
-  $('sampah').innerHTML = dihapus.length ? dihapus.map((c, i) => '<p>' + esc([c.tanggal, c.donor, c.recip, c.pn, namaPart(c)].join(' | ')) + ' (deleted by ' + esc(c.terhapus.oleh) + ') ' + (sesi ? '<button data-i="' + i + '">Restore</button>' : '') + '</p>').join('') : '<div class="sub">None.</div>';
+  $('sampah').innerHTML = dihapus.length ? dihapus.map((c, i) => '<p>' + esc([c.tanggal, c.donor, c.recip, c.pn, namaPart(c)].join(' | ')) + ' (deleted by ' + esc(c.terhapus.oleh) + ') ' + (bisaUbah() ? '<button data-i="' + i + '">Restore</button>' : '') + '</p>').join('') : '<div class="sub">None.</div>';
   $('sampah').querySelectorAll('button').forEach(b => b.onclick = () => ubah('pulihkan', dihapus[b.dataset.i].terhapus.id, {}));
 }
 
 // ---------- Detail dan CRUD ----------
 const BIDANG = [['tanggal','Date','date'],['arah','Direction','arah'],['donor','Donor'],['recip','Recipient'],['pn','P/N'],['part','Part'],['sn','S/N donor'],['qty','Qty'],['umr','UMR'],['rms','No. RMS'],['mdr','Order JC/MDR'],['posisi','Donor order / position'],['tl','Tech log donor'],['pic','PIC'],['tindak','Follow-up','tindak'],['alasan','Reason / problem','lebar'],['catatan','Notes','lebar']];
 async function ubah(aksi, id, isian) {
-  if (!sesi) return false;
+  if (!bisaUbah()) return false;
   $('status').textContent = 'Saving...';
   try {
     const h = await call('aksiKasus', sesi.token, aksi, id, isian);
@@ -829,7 +837,7 @@ function detail(c) {
   const id = baru ? '' : (data.edit.find(o => c.kunci.includes(o.id)) || { id: c.id }).id;
   const arah = [...new Set([BB, BL, ...kasus.map(x => x.arah)])];
   const input = ([k, l, t]) => {
-    const v = k === 'arah' ? (c.arah || BB) : c[k] || '', m = sesi ? '' : ' disabled';
+    const v = k === 'arah' ? (c.arah || BB) : c[k] || '', m = bisaUbah() ? '' : ' disabled';
     const el = t === 'arah' || t === 'tindak' ? '<select name="' + k + '"' + m + '>' + (t === 'arah' ? arah : ['', 'In progress', 'Done']).map(o => '<option' + (o === v ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select>'
       : t === 'lebar' ? '<textarea name="' + k + '" rows="2"' + m + '>' + esc(v) + '</textarea>' : '<input name="' + k + '" type="' + (t || 'text') + '" value="' + esc(v) + '"' + m + '>';
     return '<label class="' + (t === 'lebar' ? 'lebar' : '') + '">' + l + el + '</label>';
@@ -841,11 +849,11 @@ function detail(c) {
       '<p class="sub">No. PO (MRM): <b>' + esc(poMrm(c) || 'none yet') + '</b> · No. PO (UMR): <b>' + esc(c.poUmr || 'none yet') + '</b></p>') +
     (baru || !umrKasus(c).length ? '' : '<h3>UMR data from portal</h3>' + umrKasus(c).slice(0, 5).map(umrBidang).join('<br>')) +
     '<h3>Case data</h3><form class="form" id="form">' + BIDANG.map(input).join('') + '</form>' +
-    (sesi ? '<p><button class="utama" id="d-simpan">Save</button> ' + (baru ? '' : '<button class="bahaya" id="d-hapus">Delete case</button>') + '</p>' : '<p class="sub">Sign in with a manager account to change data.</p>');
+    (bisaUbah() ? '<p><button class="utama" id="d-simpan">Save</button> ' + (baru ? '' : '<button class="bahaya" id="d-hapus">Delete case</button>') + '</p>' : '<p class="sub">Your account can only view data.</p>');
   $('laci').hidden = false; $('tabir').hidden = false; $('laci').scrollTop = 0;
   const awal = Object.fromEntries(new FormData($('form')));
   $('tutup').onclick = tutupLaci;
-  if (!sesi) return;
+  if (!bisaUbah()) return;
   $('d-simpan').onclick = async () => {
     const kini = Object.fromEntries(new FormData($('form')));
     ['donor', 'recip'].forEach(k => kini[k] = Engine.reg(kini[k]) || kini[k].trim());
@@ -1515,25 +1523,52 @@ $('s-simpan').onclick = async () => {
 const bolehSimpan = v => { try { v === null ? sessionStorage.removeItem('rt') : sessionStorage.setItem('rt', v); } catch (e) { /* tanpa penyimpanan, cukup di memori */ } };
 async function terapkanSesi(s) {
   sesi = s; bolehSimpan(s ? s.token : null); ingatkanLf();
-  document.querySelectorAll('.edt').forEach(b => b.hidden = !s);
+  document.querySelectorAll('.edt').forEach(b => b.hidden = !bisaUbah());
   document.querySelectorAll('.adm').forEach(b => b.hidden = !s || s.peran !== 'admin');
   $('siapa').hidden = $('avatar').hidden = $('sandi').hidden = !s;
-  if (s) { $('siapa').innerHTML = '<b>' + esc(s.nama) + '</b>' + (s.peran === 'admin' ? 'Admin' : 'Editor'); $('avatar').textContent = s.nama.slice(0, 1).toUpperCase(); }
-  $('masuk').textContent = s ? 'Sign out' : 'Sign in'; $('masuk').className = s ? '' : 'utama';
+  if (s) { $('siapa').innerHTML = '<b>' + esc(s.nama) + '</b>' + namaPeran(s.peran); $('avatar').textContent = s.nama.slice(0, 1).toUpperCase(); }
   tutupLaci(); sampah();
   if (s && s.peran === 'admin') { try { await muatAdmin(); await muatAkun(); } catch (e) { toast(e.message, true); } }
 }
+const ISIAN_ID = 'Employee ID (6 digits)';
 $('masuk').onclick = async () => {
-  if (sesi) { try { await call('keluar', sesi.token); } catch (e) { /* sesi lokal tetap ditutup */ } await terapkanSesi(null); lihat('beranda'); return toast('You have signed out.'); }
+  try { await call('keluar', sesi.token); } catch (e) { /* sesi lokal tetap ditutup */ }
+  akhiriSesi();
+};
+/** Muat ulang halaman supaya data yang sudah terbaca ikut hilang dari layar dan memori */
+function akhiriSesi(pesan) {
+  sesi = null; bolehSimpan(null);
+  try { pesan ? sessionStorage.setItem('rt-pesan', pesan) : sessionStorage.removeItem('rt-pesan'); } catch (e) { /* abaikan */ }
+  location.reload();
+}
+async function bukaAplikasi(s) {
+  sesi = s; bolehSimpan(s.token);
+  $('gerbang').hidden = true; document.body.classList.remove('terkunci'); $('g-sandi').value = '';
+  await muat();
+  await terapkanSesi(s);
+}
+$('g-form').onsubmit = async e => {
+  e.preventDefault();
+  $('g-ok').disabled = true; $('g-galat').textContent = '';
+  try {
+    const s = await call('masuk', $('g-id').value.trim(), $('g-sandi').value);
+    await bukaAplikasi(s);
+    toast('Welcome, ' + s.nama + '.' + (s.peran === 'admin' && antre ? ' ' + antre + ' account registration(s) awaiting approval in Manage Accounts.' : ''));
+  } catch (x) { $('g-galat').textContent = x.message.replace(/^Error: /, ''); }
+  $('g-ok').disabled = false;
+};
+$('g-daftar').onclick = async () => {
+  let ada = true;
+  try { ada = await call('adaAkun'); } catch (x) { $('g-galat').textContent = x.message; return; }
+  if (ada) return daftarBaru();
   let s;
-  if (adaAkun) await dialog({ judul: 'Manager sign-in', pesan: 'Viewing and downloading reports needs no sign-in.', isian: [{ k: 'u', label: 'Username' }, { k: 'p', label: 'Password', tipe: 'password' }], ok: 'Sign in', tautan: { tanya: 'No account yet?', teks: 'Register', aksi: daftarBaru }, kirim: async v => s = await call('masuk', v.u, v.p) });
-  else await dialog({ judul: 'Create the first admin account', pesan: 'The admin code is in the execution log after running the setup function in Apps Script.', isian: [{ k: 'kode', label: 'Admin code', tipe: 'password' }, { k: 'nama', label: 'Full name' }, { k: 'u', label: 'Username' }, { k: 'p', label: 'Password (at least 8 characters)', tipe: 'password' }], ok: 'Create account',
+  await dialog({ judul: 'Create the first admin account', pesan: 'The admin code is in the execution log after running the setup function in Apps Script.', isian: [{ k: 'kode', label: 'Admin code', tipe: 'password' }, { k: 'nama', label: 'Full name' }, { k: 'u', label: ISIAN_ID }, { k: 'p', label: 'Password (at least 8 characters)', tipe: 'password' }], ok: 'Create account',
     kirim: async v => s = await call('buatAdminPertama', v.kode, v.u, v.nama, v.p) });
-  if (s) { adaAkun = true; await terapkanSesi(s); toast('Welcome, ' + s.nama + '.' + (s.peran === 'admin' && antre ? ' ' + antre + ' account registration(s) awaiting approval in Manage Accounts.' : '')); }
+  if (s) await bukaAplikasi(s);
 };
 async function daftarBaru() {
   if (await dialog({ judul: 'Register', pesan: 'The account can be used once an admin approves it.', ok: 'Send registration',
-    isian: [{ k: 'nama', label: 'Full name' }, { k: 'u', label: 'Username (lowercase letters, digits, dot, dash)' }, { k: 'p', label: 'Password (at least 8 characters)', tipe: 'password' }, { k: 'p2', label: 'Repeat password', tipe: 'password' }],
+    isian: [{ k: 'nama', label: 'Full name' }, { k: 'u', label: ISIAN_ID }, { k: 'p', label: 'Password (at least 8 characters)', tipe: 'password' }, { k: 'p2', label: 'Repeat password', tipe: 'password' }],
     kirim: async v => { if (v.p !== v.p2) throw new Error('The repeated password does not match.'); await call('daftarSendiri', v.u, v.nama, v.p); } }))
     toast('Registration sent. Please wait for admin approval.');
 }
@@ -1544,14 +1579,14 @@ $('sandi').onclick = async () => {
 let antre = 0;
 async function muatAkun() {
   const l = urutkan('a-daftar', await call('daftarAkun', sesi.token), [a => a.user, a => a.nama, a => a.peran, a => a.aktif]);
-  $('a-daftar').innerHTML = '<table><thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>' + l.map((a, i) => '<tr><td><b>' + esc(a.user) + '</b></td><td>' + esc(a.nama) + '</td><td>' + (a.peran === 'admin' ? 'Admin' : 'Editor') + '</td><td><span class="tag ' + (a.aktif === 'ya' ? 'ok">Active' : a.aktif === 'tunggu' ? 'gap">Awaiting approval' : 'no">Inactive') + '</span></td><td style="text-align:right">' + (a.aktif === 'tunggu' ? '<button class="hijau" data-s="' + i + '">Approve</button> ' : '<button data-u="' + i + '">Edit</button> ') + (a.user === sesi.user ? '' : '<button class="bahaya" data-h="' + i + '">' + (a.aktif === 'tunggu' ? 'Reject' : 'Delete') + '</button>') + '</td></tr>').join('') + '</tbody></table>';
+  $('a-daftar').innerHTML = '<table><thead><tr><th>Employee ID</th><th>Name</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>' + l.map((a, i) => '<tr><td><b>' + esc(a.user) + '</b></td><td>' + esc(a.nama) + '</td><td>' + namaPeran(a.peran) + '</td><td><span class="tag ' + (a.aktif === 'ya' ? 'ok">Active' : a.aktif === 'tunggu' ? 'gap">Awaiting approval' : 'no">Inactive') + '</span></td><td style="text-align:right">' + (a.aktif === 'tunggu' ? '<button class="hijau" data-s="' + i + '">Approve</button> ' : '<button data-u="' + i + '">Edit</button> ') + (a.user === sesi.user ? '' : '<button class="bahaya" data-h="' + i + '">' + (a.aktif === 'tunggu' ? 'Reject' : 'Delete') + '</button>') + '</td></tr>').join('') + '</tbody></table>';
   tandaiUrut('a-daftar');
   antre = l.filter(a => a.aktif === 'tunggu').length;
   const m = document.querySelector('[data-v=akun] .lbl'); if (m) m.textContent = 'Manage Accounts' + (antre ? ' (' + antre + ')' : '');
   $('a-daftar').querySelectorAll('[data-s]').forEach(b => b.onclick = async () => {
     const a = l[b.dataset.s];
     if (await dialog({ judul: 'Approve account ' + a.user + '?', pesan: 'Make sure you know the applicant named ' + a.nama + '.', ok: 'Approve',
-      isian: [{ k: 'peran', label: 'Role', nilai: 'editor', opsi: [['editor', 'Editor'], ['admin', 'Admin']] }],
+      isian: [{ k: 'peran', label: 'Role', nilai: 'viewer', opsi: PERAN }],
       kirim: v => call('simpanAkun', sesi.token, { user: a.user, nama: a.nama, peran: v.peran, aktif: 'ya' }, false) })) { await muatAkun(); toast('Account approved.'); }
   });
   $('a-daftar').querySelectorAll('[data-u]').forEach(b => b.onclick = () => formAkun(l[b.dataset.u]));
@@ -1561,9 +1596,9 @@ async function muatAkun() {
   });
 }
 async function formAkun(a) {
-  const baru = !a; a = a || { user: '', nama: '', peran: 'editor', aktif: 'ya' };
-  if (await dialog({ judul: baru ? 'Add account' : 'Edit account ' + a.user, isian: [{ k: 'user', label: 'Username', nilai: a.user, kunci: !baru }, { k: 'nama', label: 'Full name', nilai: a.nama },
-    { k: 'peran', label: 'Role', nilai: a.peran, opsi: [['editor', 'Editor'], ['admin', 'Admin']] }, { k: 'aktif', label: 'Status', nilai: a.aktif, opsi: [['ya', 'Active'], ['tidak', 'Inactive']] },
+  const baru = !a; a = a || { user: '', nama: '', peran: 'viewer', aktif: 'ya' };
+  if (await dialog({ judul: baru ? 'Add account' : 'Edit account ' + a.user, isian: [{ k: 'user', label: ISIAN_ID, nilai: a.user, kunci: !baru }, { k: 'nama', label: 'Full name', nilai: a.nama },
+    { k: 'peran', label: 'Role', nilai: a.peran, opsi: PERAN }, { k: 'aktif', label: 'Status', nilai: a.aktif, opsi: [['ya', 'Active'], ['tidak', 'Inactive']] },
     { k: 'sandi', label: baru ? 'Password (at least 8 characters)' : 'New password (leave empty to keep)', tipe: 'password' }], kirim: v => call('simpanAkun', sesi.token, v, baru) })) { await muatAkun(); toast('Account saved.'); }
 }
 $('a-tambah').onclick = () => formAkun(null);
@@ -1582,8 +1617,16 @@ const kunciMenu = v => {
 document.querySelectorAll('.menu button, #pin').forEach(b => [...b.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).forEach(n => { const l = document.createElement('span'); l.className = 'lbl'; l.textContent = n.textContent.trim(); b.title = l.textContent; n.replaceWith(l); }));
 $('pin').onclick = () => { kunciMenu(!document.querySelector('.app').classList.contains('tetap')); $('pin').blur(); };
 try { if (localStorage.getItem('rt-pin')) kunciMenu(true); } catch (e) { /* abaikan */ }
-muat().then(async () => {
-  let t = ''; try { t = sessionStorage.getItem('rt') || ''; } catch (e) { /* abaikan */ }
-  if (t) { const s = await call('cekSesi', t); if (s) await terapkanSesi(s); }
-});
+(async () => {
+  let t = '', pesan = '';
+  try { t = sessionStorage.getItem('rt') || ''; pesan = sessionStorage.getItem('rt-pesan') || ''; sessionStorage.removeItem('rt-pesan'); } catch (e) { /* abaikan */ }
+  $('g-galat').textContent = pesan;
+  if (t) {
+    $('g-ok').disabled = true;
+    try { const s = await call('cekSesi', t); if (s) return void await bukaAplikasi(s); bolehSimpan(null); }
+    catch (e) { $('g-galat').textContent = e.message; }
+    $('g-ok').disabled = false;
+  }
+  $('g-id').focus();
+})();
 })();
